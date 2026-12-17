@@ -32,6 +32,14 @@ jobs:
           .\test.cmd
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+      - name: Test server from an unpacked deployment archive
+        shell: pwsh
+        run: |
+          node deploy/package.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tests/server.mjs --package
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
       - name: Package launcher and checksums
         shell: pwsh
         run: |

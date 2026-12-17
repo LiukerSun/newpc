@@ -8,7 +8,7 @@ StateDirectory=newpc
 WorkingDirectory=/opt/newpc
 Environment=DATA_DIR=/var/lib/newpc
 EnvironmentFile=/etc/newpc.env
-ExecStart=/usr/bin/node /opt/newpc/server.mjs
+ExecStart=/usr/bin/node /opt/newpc/server/server.mjs
 Restart=on-failure
 NoNewPrivileges=yes
 ProtectSystem=strict

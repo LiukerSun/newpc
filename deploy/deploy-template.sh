@@ -65,8 +65,8 @@ rollback(){
 }
 trap rollback ERR
 mv "$work/release" "$app"
-chmod 755 "$app"
-chmod 644 "$app"/*
+find "$app" -type d -exec chmod 755 {} +
+find "$app" -type f -exec chmod 644 {} +
 printf 'ADMIN_PASSWORD=%s\nPORT=18888\n' "$(openssl rand -hex 24)" > "$secret"
 sed 's/newpc/newpc-example/g' "$app/newpc.service" > "$unit"
 chmod 644 "$unit"

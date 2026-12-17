@@ -1,0 +1,6 @@
+downloads.example.invalid {
+    redir /newpc /newpc/
+    handle_path /newpc/* {
+        reverse_proxy 127.0.0.1:8787
+    }
+}
