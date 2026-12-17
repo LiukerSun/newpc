@@ -1,3 +1,5 @@
+use windows_sys::Win32::System::SystemServices::{SS_CENTERIMAGE, SS_ENDELLIPSIS, SS_NOPREFIX};
+mod theme;
 use super::*;
 use std::{
     mem::zeroed,
@@ -5,6 +7,7 @@ use std::{
     sync::mpsc::{channel, Sender},
     thread,
 };
+use theme::{FOOT, ROW, TOP, WIDTH};
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
@@ -29,6 +32,53 @@ enum Event {
 const ACTION: u32 = WM_APP + 3;
 unsafe extern "system" fn window(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match msg {
+        WM_PAINT => {
+            theme::paint(hwnd);
+            0
+        }
+        WM_ERASEBKGND => 1,
+        WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT => theme::static_colors(w as HDC),
+        WM_NOTIFY if w == 11 => {
+            let hdr = &*(l as *const NMHDR);
+            let list = hdr.hwndFrom;
+            let index = match hdr.code {
+                NM_CLICK => {
+                    let click = &*(l as *const NMITEMACTIVATE);
+                    if click.ptAction.x < 32 {
+                        click.iItem
+                    } else {
+                        -1
+                    }
+                }
+                LVN_KEYDOWN if (*(l as *const NMLVKEYDOWN)).wVKey == 32 => {
+                    SendMessageW(list, LVM_GETNEXTITEM, usize::MAX, LVNI_FOCUSED as isize) as i32
+                }
+                _ => -1,
+            };
+            if index >= 0 {
+                let i = index as usize;
+                select(list, i, !checked(list, i));
+                InvalidateRect(list, null_mut(), 0);
+            }
+            0
+        }
+        WM_MEASUREITEM if w == 11 => {
+            (*(l as *mut MEASUREITEMSTRUCT)).itemHeight = ROW as u32;
+            1
+        }
+        WM_DRAWITEM => {
+            theme::draw(&*(l as *const DRAWITEMSTRUCT));
+            1
+        }
+        WM_COMMAND if w as u16 == 8 => {
+            InvalidateRect(hwnd, &theme::rect(145, 97, 566, 36), 0);
+            0
+        }
+        WM_SETCURSOR if [1, 2, 3, 4, 5, 6, 7].contains(&GetDlgCtrlID(w as HWND)) => {
+            SetCursor(LoadCursorW(null_mut(), IDC_HAND));
+            1
+        }
+
         WM_COMMAND if w >> 16 == 0 => {
             PostMessageW(hwnd, ACTION, w, 0);
             0
@@ -57,7 +107,7 @@ unsafe fn control(
         0,
         wide(class).as_ptr(),
         wide(title).as_ptr(),
-        WS_CHILD | WS_VISIBLE | style,
+        WS_CHILD | WS_VISIBLE | style | if class == "STATIC" { 0 } else { WS_TABSTOP },
         r[0],
         r[1],
         r[2],
@@ -140,6 +190,13 @@ pub fn run() {
         wc.hCursor = LoadCursorW(null_mut(), IDC_ARROW);
         wc.hbrBackground = (COLOR_BTNFACE + 1) as HBRUSH;
         RegisterClassW(&wc);
+        let mut work: RECT = zeroed();
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut work as *mut RECT as _, 0);
+        let rows = ((work.bottom - work.top - TOP - FOOT - 70) / ROW).clamp(3, 8);
+        let foot = TOP + rows * ROW + 22;
+        let style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
+        let mut bounds = theme::rect(0, 0, WIDTH, foot + FOOT);
+        AdjustWindowRect(&mut bounds, style, 0);
         let hwnd = CreateWindowExW(
             0,
             class.as_ptr(),
@@ -149,11 +206,11 @@ pub fn run() {
                 "   ·   软件安装"
             ))
             .as_ptr(),
-            WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
+            style,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
-            880,
-            562,
+            bounds.right - bounds.left,
+            bounds.bottom - bounds.top,
             null_mut(),
             null_mut(),
             instance,
@@ -162,122 +219,89 @@ pub fn run() {
         if hwnd.is_null() {
             return;
         }
-        let font = CreateFontW(
-            -16,
-            0,
-            0,
-            0,
-            400,
-            0,
-            0,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-            wide("Microsoft YaHei UI").as_ptr(),
-        );
-        let sync = control(hwnd, "BUTTON", "同步清单", 1, 0, [318, 463, 114, 38], font);
-        control(hwnd, "STATIC", "安装根目录", 0, 0, [20, 22, 96, 26], font);
+
+        let font = theme::font(15, 400, "Microsoft YaHei UI");
+        let button =
+            |id, text: &str, r| control(hwnd, "BUTTON", text, id, BS_OWNERDRAW as u32, r, font);
+        let sync = button(1, "同步清单", [808, 17, 120, 36]);
         let root = control(
             hwnd,
             "EDIT",
             &location::saved(),
             8,
-            WS_BORDER | ES_AUTOHSCROLL as u32,
-            [120, 18, 510, 30],
+            ES_AUTOHSCROLL as u32,
+            [185, 105, 510, 22],
             font,
         );
-        let browse_btn = control(hwnd, "BUTTON", "浏览…", 5, 0, [640, 16, 88, 34], font);
-        let reset = control(hwnd, "BUTTON", "恢复默认", 6, 0, [738, 16, 104, 34], font);
+        let browse_btn = button(5, "浏览目录", [722, 97, 86, 36]);
+        let reset = button(6, "恢复默认", [818, 97, 90, 36]);
         let fallback = control(
             hwnd,
             "BUTTON",
             "不支持指定目录时使用厂商默认目录",
             7,
             BS_AUTOCHECKBOX as u32,
-            [20, 58, 310, 30],
+            [45, 138, 320, 26],
             font,
         );
-        control(
+        let summary = control(
             hwnd,
             "STATIC",
-            "根目录留空使用默认位置，填写后按软件名称分文件夹。",
-            0,
-            0,
-            [350, 62, 492, 28],
+            "正在检测…",
+            12,
+            SS_CENTERIMAGE,
+            [147, 200, 300, 30],
             font,
         );
+        let all = button(2, "选择未安装项", [655, 199, 124, 32]);
+        let site = button(3, "打开软件官网", [790, 199, 117, 32]);
         let list = control(
             hwnd,
             "SysListView32",
             "",
             11,
-            WS_BORDER | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
-            [20, 100, 822, 306],
+            LVS_SHAREIMAGELISTS
+                | LVS_REPORT
+                | LVS_SINGLESEL
+                | LVS_SHOWSELALWAYS
+                | LVS_OWNERDRAWFIXED
+                | LVS_NOCOLUMNHEADER,
+            [40, TOP, 872, rows * ROW + 3],
             font,
         );
         SendMessageW(
             list,
             LVM_SETEXTENDEDLISTVIEWSTYLE,
             0,
-            (LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_GRIDLINES)
-                as isize,
+            (LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER) as isize,
         );
-        for (i, (label, width)) in [
-            ("软件名称", 177),
-            ("软件 ID", 172),
-            ("来源", 72),
-            ("本机检测", 180),
-            ("安装状态", 194),
-        ]
-        .iter()
-        .enumerate()
-        {
-            let mut title = wide(label);
+        for (i, width) in [342, 106, 206, 100, 96].into_iter().enumerate() {
             let mut col: LVCOLUMNW = zeroed();
-            col.mask = LVCF_TEXT | LVCF_WIDTH;
-            col.pszText = title.as_mut_ptr();
-            col.cx = *width;
+            col.mask = LVCF_WIDTH;
+            col.cx = width;
             SendMessageW(list, LVM_INSERTCOLUMNW, i, &col as *const _ as isize);
         }
+
+        // Anchor row height on both legacy and themed common controls.
+        let spacer = ImageList_Create(1, ROW - 1, ILC_COLOR32, 1, 1);
+        SendMessageW(
+            list,
+            LVM_SETIMAGELIST,
+            LVSIL_SMALL as usize,
+            spacer as isize,
+        );
         let status = control(
             hwnd,
             "STATIC",
             "正在读取软件清单…",
-            0,
-            0,
-            [20, 419, 822, 28],
+            10,
+            SS_CENTERIMAGE | SS_ENDELLIPSIS | SS_NOPREFIX,
+            [66, foot + 21, 630, 40],
             font,
         );
-        let all = control(
-            hwnd,
-            "BUTTON",
-            "选缺失 / 清空",
-            2,
-            0,
-            [20, 463, 119, 38],
-            font,
-        );
-        let site = control(
-            hwnd,
-            "BUTTON",
-            "打开选中行官网",
-            3,
-            0,
-            [152, 463, 153, 38],
-            font,
-        );
-        let start = control(
-            hwnd,
-            "BUTTON",
-            "静默安装所选",
-            4,
-            0,
-            [656, 461, 186, 42],
-            font,
-        );
+        let start = button(4, "静默安装  (0)", [720, foot + 18, 208, 46]);
+        let mut last = None;
+        let mut hovered = null_mut();
         let (tx, rx) = channel();
         let mut apps: Vec<App> = Vec::new();
         let mut busy = true;
@@ -332,7 +356,7 @@ pub fn run() {
                                         );
                                         select(list, i, p.selected && p.installed.is_none());
                                     }
-                                    set(status,&format!("共 {} 项，检测到 {} 项。已检测到的软件默认跳过，可手动勾选重装。同步清单可重新检测。",apps.len(),apps.iter().filter(|p|p.installed.is_some()).count()));
+                                    set(status, "勾选要安装的软件，已安装项可手动重装。");
                                 }
                             }
                         }
@@ -355,8 +379,60 @@ pub fn run() {
                         }
                     }
                 }
-            } else if msg.message == ACTION {
+
+                let mut pt = zeroed();
+                GetCursorPos(&mut pt);
+                let hot = WindowFromPoint(pt);
+                if hot != hovered {
+                    for h in [sync, all, site, start, browse_btn, reset] {
+                        if h == hot || h == hovered {
+                            InvalidateRect(h, null_mut(), 0);
+                        }
+                    }
+                    hovered = hot;
+                }
                 if busy {
+                    last = None;
+                } else {
+                    let selected = (0..apps.len()).filter(|&i| checked(list, i)).count();
+                    let found = apps.iter().filter(|p| p.installed.is_some()).count();
+                    let missing =
+                        (0..apps.len()).any(|i| apps[i].installed.is_none() && !checked(list, i));
+                    let current = (
+                        selected,
+                        found,
+                        apps.len(),
+                        SendMessageW(list, LVM_GETNEXTITEM, usize::MAX, LVNI_SELECTED as isize),
+                        missing,
+                    );
+                    if last != Some(current) {
+                        set(
+                            summary,
+                            &format!(
+                                "共 {} 项    ·    已安装 {}    ·    未安装 {}",
+                                apps.len(),
+                                found,
+                                apps.len() - found
+                            ),
+                        );
+                        set(start, &format!("静默安装  ({selected})"));
+                        EnableWindow(start, (selected > 0) as i32);
+                        EnableWindow(site, (current.3 >= 0) as i32);
+
+                        set(
+                            all,
+                            if missing {
+                                "选择未安装项"
+                            } else {
+                                "清空选择"
+                            },
+                        );
+                        EnableWindow(all, (missing || selected > 0) as i32);
+                        last = Some(current);
+                    }
+                }
+            } else if msg.message == ACTION {
+                if busy && !(msg.wParam == 99 && apps.is_empty()) {
                     continue;
                 }
                 match msg.wParam {
@@ -368,6 +444,8 @@ pub fn run() {
                         apps.clear();
                         busy = true;
                         enable(false);
+                        set(summary, "正在检测…");
+                        set(start, "静默安装  (0)");
                         set(status, "正在同步…");
                         load(tx.clone());
                     }
@@ -483,10 +561,20 @@ pub fn run() {
                     _ => {}
                 }
             } else {
+                if msg.message == WM_KEYDOWN && msg.wParam == 9 {
+                    let prev = windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyState(16) < 0;
+                    let focus = windows_sys::Win32::UI::Input::KeyboardAndMouse::GetFocus();
+                    let next = GetNextDlgTabItem(hwnd, focus, prev as i32);
+                    if !next.is_null() {
+                        windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus(next);
+                    }
+                    continue;
+                }
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
         }
+        ImageList_Destroy(spacer);
         DeleteObject(font);
     }
 }
