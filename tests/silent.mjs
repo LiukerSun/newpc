@@ -12,8 +12,7 @@ const server=http.createServer();
 try {
   const output=execFileSync('cargo',['test','--locked','--no-run','--message-format=json'],{encoding:'utf8'});
   const runner=output.trim().split('\n').map(line=>JSON.parse(line)).find(msg=>msg.executable&&msg.profile.test).executable;
-  writeFileSync(join(dir,'Fixture.cs'),'class Fixture { static void Main(string[] args){ System.IO.File.AppendAllText(System.Environment.GetEnvironmentVariable("FIXTURE"),string.Join(" ",args)+"\\n"); } }');
-  execFileSync(join(process.env.WINDIR,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),['/nologo','Fixture.cs'],{cwd:dir});
+  execFileSync('rustc',['--edition=2021','tests/fixture.rs','-o',join(dir,'Fixture.exe')]);
   const fixture=readFileSync(join(dir,'Fixture.exe'));
   const sha256=createHash('sha256').update(fixture).digest('hex');
   const apps=['ClashVergeRev.ClashVergeRev','Google.Chrome','Git.Git','Microsoft.VisualStudioCode','7zip.7zip','Other'].map(id=>({name:id,id,file:sha256+'.exe',sha256,selected:id!=='Other'}));
@@ -25,6 +24,9 @@ try {
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
   const record=join(dir,'calls.txt');
+  // Validate argument recording even when every product is already installed.
+  execFileSync(join(dir,'Fixture.exe'),['/S'],{env:{...process.env,FIXTURE:record}});
+  assert.equal(readFileSync(record,'utf8'),'/S\n');
   async function run(flag='--silent'){
     const c=spawn(runner,['--ignored','--exact','tests::fixture'],{cwd:dir,windowsHide:true,env:{...process.env,FIXTURE:record,FIXTURE_PORT:String(server.address().port),FIXTURE_FLAG:flag,FIXTURE_EXPECT:corrupt||flag==='--check'?'failure':'success',TEMP:dir,TMP:dir}});
     return (await once(c,'exit'))[0];

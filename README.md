@@ -61,12 +61,11 @@ Get-Content "$env:TEMP\NewPC-install.log" -Encoding UTF8
 | [server/admin/](server/admin/) | 网页后台、表格编辑、上传进度 |
 | [deploy/](deploy/) | Debian 部署指南、打包脚本、systemd 和反向代理配置 |
 | [tests/](tests/) | 服务端接口测试和静默安装模拟测试 |
-| [legacy/](legacy/) | 旧 C# 客户端，仅用于回归测试 |
 | [.github/workflows/](.github/workflows/) | Windows 构建、测试与自动发布 |
 
 ## 本地开发
 
-Windows x64 需要 Rust stable、Node.js 18+ 和可用的 Rust 链接器。MSVC 工具链需要 Visual Studio C++ 构建工具。测试还使用 Windows 自带的 .NET Framework C# 编译器生成模拟安装包。
+Windows x64 需要 Rust stable、Node.js 18+ 和可用的 Rust 链接器。MSVC 工具链需要 Visual Studio C++ 构建工具。静默安装测试用 Rust 编译[模拟安装包](tests/fixture.rs)，仅记录调用参数。
 
 ```powershell
 # 在仓库根目录运行
