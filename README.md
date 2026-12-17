@@ -1,5 +1,13 @@
 ﻿# NewPC 3.1.1 · Windows x64
 
+## 从 GitHub 下载
+
+登录有仓库访问权限的 GitHub 账号，打开[最新发布](https://github.com/REPOSITORY_OWNER/newpc/releases/latest)。下载 [NewPC.exe](https://github.com/REPOSITORY_OWNER/newpc/releases/latest/download/NewPC.exe) 即可使用。[NewPC.zip](https://github.com/REPOSITORY_OWNER/newpc/releases/latest/download/NewPC.zip) 另附使用说明。可用 PowerShell 执行 `Get-FileHash .\NewPC.exe`，与同一发布中的 `SHA256SUMS.txt` 对照。
+
+推送到 `main` 后，GitHub Actions 自动编译并测试 Windows x64 版，通过后发布到 Releases。也可在 [Actions](https://github.com/REPOSITORY_OWNER/newpc/actions/workflows/release.yml) 选择 `main` 手动运行。每次发布的标签包含 Cargo 版本号、运行编号和尝试次数。此流程仅发布到 GitHub，不更新 服务器。
+
+## 使用启动器
+
 启动时和同步清单时会检查当前用户及系统的 32/64 位卸载记录。常见软件还会检查安装目录和 PATH，检测在本地完成。已检测到的项目默认不勾选，命令行 --silent 也跳过这些项目。图形界面可手动勾选重装，点击“选缺失 / 清空”可批量选择未检测到的项目。检测不比较新旧版本，便携版、自定义名称和残留记录可能导致误判。安装批次结束后会重新检测。
 
 Rust 启动器可直接运行。双击打开图形界面，勾选后确认安装。需要系统权限时请先以管理员身份打开终端。请只在可信目录运行，核对服务器清单。静默模式不会再询问是否信任软件来源。

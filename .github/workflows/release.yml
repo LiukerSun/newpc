@@ -1,0 +1,60 @@
+name: Build and release NewPC
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: newpc-release
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and test Windows x64
+        shell: pwsh
+        run: |
+          rustup default stable-x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          rustc -Vv
+          node --version
+          .\test.cmd
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Package launcher and checksums
+        shell: pwsh
+        run: |
+          Compress-Archive -LiteralPath NewPC.exe,README.md -DestinationPath NewPC.zip
+          Get-FileHash NewPC.exe,NewPC.zip -Algorithm SHA256 | ForEach-Object {
+            '{0}  {1}' -f $_.Hash.ToLowerInvariant(), (Split-Path $_.Path -Leaf)
+          } | Set-Content SHA256SUMS.txt -Encoding ascii
+          Get-Content SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $head = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($head -ne $env:GITHUB_SHA) {
+            Write-Host 'Skipping release because main has advanced.'
+            exit 0
+          }
+          $package = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          $version = $package.packages[0].version
+          $tag = "v$version-build.$env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT"
+          $notes = "Windows x64 · Download NewPC.exe or NewPC.zip with the README. SHA256SUMS.txt contains both hashes."
+          gh release create $tag NewPC.exe NewPC.zip SHA256SUMS.txt --target $env:GITHUB_SHA --latest --title "NewPC $version · Windows x64 · Build $env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT" --notes $notes
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
