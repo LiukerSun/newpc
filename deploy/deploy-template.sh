@@ -31,9 +31,9 @@ mapfile -t matches < <(awk '
 conf=$(realpath -e "${matches[0]}")
 [[ -f $conf ]] || die 'Missing site config'
 if grep -q '/newpc' "$work/config"; then die 'Existing /newpc route detected'; fi
-if ! command -v curl >/dev/null || [[ ! -x /usr/bin/node ]] || ! command -v openssl >/dev/null; then
+if ! command -v curl >/dev/null || [[ ! -x /usr/bin/node ]] || ! command -v openssl >/dev/null || ! command -v python3 >/dev/null; then
   apt-get update
-  apt-get install -y --no-remove curl openssl nodejs
+  apt-get install -y --no-remove curl openssl nodejs python3 ca-certificates
 fi
 /usr/bin/node -e 'if(Number(process.versions.node.split(".")[0])<18)process.exit(1)' || die 'Requires Node.js 18+'
 curl -fsS --max-time 15 "$base/" -o "$work/home"

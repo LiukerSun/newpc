@@ -32,7 +32,9 @@ Get-Content "$env:TEMP\NewPC-install.log" -Encoding UTF8
 
 ## 维护软件清单
 
-在可信设备上登录[管理后台](https://downloads.example.invalid/newpc/admin)，点击右上角「添加软件」，填写名称、唯一 ID 和默认选中状态。上传完成后点击「发布清单」，客户端下次同步时生效。
+在可信设备上登录[管理后台](https://downloads.example.invalid/newpc/admin)，点击「搜索 WinGet ID」，输入名称、别名或 ID，例如 `CC Switch` 或 `vscode`。核对发布者和 ID 后点击「添加」，新行默认不勾选。已有行可点击 ID 旁的「查找」填入 ID。搜索结果也支持复制 ID。
+
+仍可用右上角「添加软件」手动填写。设置默认选中状态，如需上传安装包请等待上传完成，再点击「发布清单」。客户端下次同步时生效。
 
 | 安装来源 | 配置方式 |
 | --- | --- |
@@ -73,7 +75,7 @@ Windows x64 需要 Rust stable、Node.js 18+ 和可用的 Rust 链接器。MSVC 
 node deploy/package.mjs # 生成 Debian 部署包，需要 tar
 ```
 
-本地启动后台时，先设置至少 16 位的环境变量 `ADMIN_PASSWORD`，然后运行 `node server/server.mjs`。打开[本地后台](http://127.0.0.1:8787/admin)，用户名为 `admin`。首次启动将[默认清单](server/apps.json)复制到 `data/`。正式启动器始终连接线上地址。
+本地启动后台时，先设置至少 16 位的环境变量 `ADMIN_PASSWORD`，然后运行 `node server/server.mjs`。打开[本地后台](http://127.0.0.1:8787/admin)，用户名为 `admin`。首次启动将[默认清单](server/apps.json)复制到 `data/`。WinGet 搜索需 Python 3.9+，Windows 使用 `python`，Linux 使用 `python3`。正式启动器始终连接线上地址。
 
 ## 自动发布
 

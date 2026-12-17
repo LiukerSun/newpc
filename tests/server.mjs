@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID,createHash} from 'node:crypto';
@@ -28,6 +28,19 @@ try {
   const script=await get('admin.js',{headers});
   assert.equal(script.status,200);
   assert.match(script.headers.get('content-type'),/javascript/);
+  writeFileSync(join(dir,'data','winget.json'),JSON.stringify([
+    {id:'Other.CC-Switch-Remote',name:'CC Switch Remote'},
+    {id:'farion1231.CC-Switch',name:'CC Switch',moniker:'ccswitch'},
+    {id:'Microsoft.VisualStudioCode',name:'Visual Studio Code',moniker:'vscode'}
+  ]));
+  const search=q=>get('admin/winget?q='+encodeURIComponent(q),{headers});
+  assert.equal((await get('admin/winget?q=cc')).status,401);
+  assert.equal((await search(' ')).status,400);
+  for(const q of ['CC Switch','cc-switch','farion1231.CC-Switch']){
+    assert.equal((await (await search(q)).json()).items[0].id,'farion1231.CC-Switch');
+  }
+  assert.equal((await (await search('vscode')).json()).items[0].id,'Microsoft.VisualStudioCode');
+  assert.equal((await (await search('no-such-app')).json()).total,0);
   const items=await r.json();
   assert.equal(items.length,7);
   const data='test fixture';

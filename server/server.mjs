@@ -4,6 +4,7 @@ import {pipeline} from 'node:stream/promises';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {authorized} from './auth.mjs';
+import {searchWinGet} from './winget.mjs';
 import {dir,catalog,validFile,max,check,upload,etag,publish} from './storage.mjs';
 
 const root=fileURLToPath(new URL('.',import.meta.url));
@@ -38,6 +39,10 @@ const server=http.createServer(async(req,res)=>{
     if(!await authorized(req.headers.authorization)) {
       res.setHeader('WWW-Authenticate','Basic realm="NewPC"');
       return res.writeHead(401).end();
+    }
+    if(req.method==='GET' && path.startsWith('/admin/winget?')){
+      const query=new URLSearchParams(path.slice(path.indexOf('?')+1));
+      return res.end(JSON.stringify(await searchWinGet(query.get('q'))));
     }
     if(req.method==='GET' && ['/admin','/admin/','/admin.js'].includes(path)){
       const js=path==='/admin.js';

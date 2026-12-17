@@ -42,12 +42,28 @@ progress{width:100%;height:10px;accent-color:#2358cd;display:block;margin:5px 0}
 progress[hidden]{display:none}
 .detail{font-size:12px;color:#365278;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .detail.success{color:#11684e}.detail.error{color:#b52b41}
+.id-field,.findbar,.hit,.dialog-title{display:flex;align-items:center;gap:10px}
+.id-field input{min-width:0}.lookup{padding:4px;border:none;color:#2358cd;background:transparent;white-space:nowrap}
+#finder{width:min(670px,95vw);padding:22px;border:none;border-radius:15px;color:inherit;box-shadow:0 20px 80px #14284738}
+#finder::backdrop{background:#10254a70}
+.dialog-title{justify-content:space-between}h2{font-size:19px;margin:0}
+#close{border:none;padding:4px 10px;font-size:20px}
+.findbar{margin:16px 0 8px}
+#query{border:1px solid #ccd7e9;flex:1;min-width:0;padding:10px 12px;border-radius:7px}
+.findbar button{background:#2358cd;color:white}
+#hint{font-size:13px;color:#51627c;padding:4px 0 12px}
+#results{overflow:auto;max-height:52vh}
+.hit{border-top:1px solid #e6ebf4;padding:12px 2px}
+.hit div{flex:1;min-width:0;overflow-wrap:anywhere}.hit code{display:block;color:#526784;user-select:all}
+.hit button{white-space:nowrap;padding:6px 10px;font-size:13px}
+.hit button:last-child{background:#edf4ff;color:#184faa}
+@media(max-width:680px){section{flex-wrap:wrap}h1{flex-basis:100%}#finder{padding:14px}.hit{gap:5px}.hit button{padding:5px}}
 </style>
 <header><nav><strong>NewPC</strong> / 软件管理<a href="./NewPC.exe" download>下载启动器 ↓</a></nav></header>
 <main>
-<section><h1>装机清单</h1><button id="save" disabled>发布清单</button><button id="add" disabled>＋ 添加软件</button></section>
+<section><h1>装机清单</h1><button id="lookup" disabled>搜索 WinGet ID</button><button id="save" disabled>发布清单</button><button id="add" disabled>＋ 添加软件</button></section>
 <div class="panel">
-<div class="tools"><input type="search" id="search" aria-label="搜索软件" placeholder="搜索软件名称或 ID"><span id="count"></span></div>
+<div class="tools"><input type="search" id="search" aria-label="搜索软件" placeholder="筛选当前清单的名称或 ID"><span id="count"></span></div>
 <div class="scroll">
 <table aria-label="装机软件">
 <thead><tr><th>软件名称</th><th>软件 ID</th><th>官网（可选）</th><th>默认选中</th><th>安装来源</th><th>操作</th></tr></thead>
@@ -60,7 +76,7 @@ progress[hidden]{display:none}
 <template>
 <tr>
 <td><input aria-label="软件名称" data-key="name" maxlength="64" placeholder="软件名称"></td>
-<td><input aria-label="软件 ID" data-key="id" maxlength="128" placeholder="例如 Git.Git" spellcheck="false"></td>
+<td><div class="id-field"><input aria-label="软件 ID" data-key="id" maxlength="128" placeholder="例如 Git.Git" spellcheck="false"><button class="lookup">查找</button></div></td>
 <td><input aria-label="官网" data-key="url" placeholder="https://" spellcheck="false"></td>
 <td><input aria-label="默认选中" type="checkbox"></td>
 <td><small></small></td>
@@ -68,4 +84,10 @@ progress[hidden]{display:none}
 <button class="reset">改用 WinGet</button><button class="remove">移除</button></div>
 <progress hidden></progress><div class="detail" role="status" hidden></div></td>
 </tr></template>
-</main><script src="./admin.js"></script></html>
+</main>
+<dialog id="finder" aria-labelledby="finderTitle">
+<div class="dialog-title"><h2 id="finderTitle">搜索 WinGet 软件库</h2><button id="close" aria-label="关闭">×</button></div>
+<form class="findbar"><input type="search" id="query" maxlength="128" aria-label="WinGet 搜索" placeholder="名称、别名或 ID，例如 CC Switch、vscode" autofocus autocomplete="off"><button>搜索</button></form>
+<div id="hint" role="status"></div><div id="results"></div>
+</dialog>
+<script src="./admin.js"></script></html>

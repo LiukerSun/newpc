@@ -55,6 +55,7 @@ function row(p){
     field.oninput=()=>{p[key]=field.value.trim();change();};
   }
   const check=get('[type=checkbox]');
+  get('.lookup').onclick=()=>openFinder(card);
   check.checked=p.selected;
   check.onchange=()=>{p.selected=check.checked;change();filter();};
   const note=get('small'),file=get('[type=file]');
@@ -107,14 +108,92 @@ function row(p){
   el('#list').append(card);
   return card;
 }
-add.onclick=()=>{
+function addRow(item){
   search.value='';
-  const tr=row({selected:false});
+  const tr=row(item);
   filter();
   tr.scrollIntoView({block:'nearest'});
   tr.querySelector('input').focus();
   change();
+}
+add.onclick=()=>addRow({selected:false});
+const finder=el('#finder'),query=el('#query'),results=el('#results'),hint=el('#hint');
+let targetRow,timer,request;
+function cancelSearch(){
+  clearTimeout(timer);
+  request?.abort();
+}
+function openFinder(tr){
+  targetRow=tr;
+  const item=items.get(tr);
+  query.value=item?.name||item?.id||'';
+  el('#finderTitle').textContent=tr?'查找并填入软件 ID':'搜索 WinGet 软件库';
+  finder.showModal();
+  query.select();
+  lookup();
+}
+el('#lookup').onclick=()=>openFinder(null);
+el('#close').onclick=()=>finder.close();
+finder.onclose=cancelSearch;
+query.oninput=()=>{
+  cancelSearch();
+  results.replaceChildren();
+  hint.textContent='输入至少两个字符，按名称、别名或 ID 搜索';
+  timer=setTimeout(lookup,350);
 };
+el('.findbar').onsubmit=e=>{e.preventDefault();lookup();};
+function resultRow({id,name}){
+  const hit=document.createElement('div');
+  hit.className='hit';
+  const meta=document.createElement('div'),code=document.createElement('code');
+  code.textContent=id;
+  meta.append(name,code);
+  const copy=document.createElement('button'),use=document.createElement('button');
+  copy.textContent='复制 ID';
+  copy.onclick=async()=>{
+    try{await navigator.clipboard.writeText(id);copy.textContent='已复制';}
+    catch{window.getSelection().selectAllChildren(code);hint.textContent='已选中 ID，请手动复制';}
+  };
+  const exists=[...items.entries()].some(([tr,p])=>tr!==targetRow&&p.id?.toLowerCase()===id.toLowerCase());
+  const supported=/^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,127}$/.test(id);
+  use.disabled=exists||!supported;
+  use.textContent=exists?'已在清单':!supported?'仅可复制':targetRow?'填入 ID':'添加';
+  use.onclick=()=>{
+    const p=items.get(targetRow);
+    if(p?.file&&p.id!==id&&!confirm('此行已上传安装包。修改 ID 可能改变静默安装参数，确认保留安装包并修改 ID 吗？'))return;
+    finder.close();
+    if(!p){addRow({id,name:name.slice(0,64),selected:false});return;}
+    p.id=id;
+    if(!p.name)p.name=name.slice(0,64);
+    targetRow.querySelector('[data-key=name]').value=p.name;
+    targetRow.querySelector('[data-key=id]').value=id;
+    search.value='';
+    filter();
+    change();
+  };
+  hit.append(meta,copy,use);
+  return hit;
+}
+async function lookup(){
+  cancelSearch();
+  results.replaceChildren();
+  const q=query.value.trim();
+  if(q.length<2){hint.textContent='输入至少两个字符，按名称、别名或 ID 搜索';return;}
+  request=new AbortController();
+  const {signal}=request;
+  hint.textContent='正在查询 WinGet 索引…';
+  try{
+    const r=await fetch('./admin/winget?q='+encodeURIComponent(q),{signal});
+    if(r.status===401)throw Error('登录已过期，请重新登录');
+    const data=await r.json();
+    if(signal.aborted)return;
+    if(!r.ok)throw Error(data.error||'查询失败');
+    const message=data.total?'找到 '+data.total+' 项'+(data.total>data.items.length?'，显示前 '+data.items.length+' 项':''):'没有匹配项，请尝试英文名或其他关键词';
+    hint.textContent=message+' · 索引更新于 '+new Date(data.updated).toLocaleDateString();
+    results.replaceChildren(...data.items.map(resultRow));
+    results.scrollTop=0;
+  }catch(e){if(!signal.aborted)hint.textContent=e.message;}
+}
 save.onclick=async()=>{
   el('main').inert=true;
   try{
@@ -129,6 +208,6 @@ save.onclick=async()=>{
   etag=r.headers.get('etag');
   (await r.json()).forEach(row);
   filter();
-  add.disabled=save.disabled=false;
+  el('#lookup').disabled=add.disabled=save.disabled=false;
   statusLine.textContent='当前已发布 '+items.size+' 项';
 })().catch(e=>statusLine.textContent='读取失败 · '+e.message);

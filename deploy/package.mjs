@@ -9,6 +9,7 @@ const archive = 'NewPC-server.tar.gz';
 const files = [
   'NewPC.exe', 'README.md',
   'server/server.mjs', 'server/auth.mjs', 'server/storage.mjs',
+  'server/winget.mjs', 'server/winget.py',
   'server/apps.json', 'server/admin/admin.html', 'server/admin/admin.js',
 ];
 execFileSync('tar', [

@@ -23,7 +23,7 @@ node deploy/package.mjs
 
 ```sh
 apt update
-apt install -y nodejs openssl curl
+apt install -y nodejs openssl curl python3 ca-certificates
 node -v  # 至少 18
 mkdir -p /opt/newpc
 tar --no-same-permissions -xzf NewPC-server.tar.gz -C /opt/newpc
@@ -63,5 +63,7 @@ curl -fsS https://downloads.example.invalid/newpc/NewPC.exe | sha256sum
 4. 只更新启动器时，替换程序目录中的 `NewPC.exe` 即可。用部署前后的 SHA256 确认文件一致。
 
 ## 数据维护
+
+后台首次搜索会用 Python 3 从微软下载 WinGet 索引，缓存到数据目录的 `winget.json`。超过 24 小时后首次查询会触发后台更新。更新失败时继续使用上次缓存，5 分钟后可重试。若首次下载失败，请检查服务器能否访问 `https://cdn.winget.microsoft.com/cache/source.msix` 及服务日志。手动添加软件不依赖索引。
 
 首次启动时，服务将 `server/apps.json` 复制为数据目录中的 `apps.json`。之后通过后台发布清单。替换或移除软件不会自动删除旧文件。清理 `files/` 前先备份，并确认旧文件已无清单引用和进行中的下载。
