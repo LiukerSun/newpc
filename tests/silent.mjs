@@ -41,8 +41,8 @@ try {
   // Validate argument recording even when every product is already installed.
   execFileSync(join(dir,'plain.exe'),['/S'],{env:{...process.env,FIXTURE:record}});
   assert.equal(readFileSync(record,'utf8'),'/S\n');
-  async function run(flag='--silent',expect='success'){
-    const c=spawn(runner,['--ignored','--exact','tests::fixture'],{cwd:dir,windowsHide:true,env:{...process.env,FIXTURE:record,FIXTURE_PORT:String(server.address().port),FIXTURE_FLAG:flag,FIXTURE_EXPECT:expect,TEMP:dir,TMP:dir}});
+  async function run(flag='--silent',expect='success',root=''){
+    const c=spawn(runner,['--ignored','--exact','tests::fixture'],{cwd:dir,windowsHide:true,env:{...process.env,FIXTURE:record,FIXTURE_PORT:String(server.address().port),FIXTURE_FLAG:flag,FIXTURE_EXPECT:expect,FIXTURE_ROOT:root,TEMP:dir,TMP:dir}});
     return (await once(c,'exit'))[0];
   }
   assert.equal(await run('--check'),0);
@@ -66,7 +66,17 @@ try {
   assert.equal(await run('--silent','failure'),0);
   assert(readFileSync(join(dir,'NewPC-install.log'),'utf8').includes('SHA256'));
   assert.equal(readFileSync(record,'utf8').split('\n').filter(Boolean).length,calls.length);
-  console.log('Silent mode passed. Corrupt packages blocked.');
+  corrupt=false;
+  writeFileSync(record,'');
+  apps.splice(0,apps.length,
+    {name:'示例 / 软件',id:'Example.Inno',selected:true,...inno},
+    {name:'示例 _ 软件',id:'Example.NSIS',selected:true,...nsis});
+  const root=join(dir,'My Apps 测试');
+  assert.equal(await run('--silent','success',root),0);
+  const [first,second]=readFileSync(record,'utf8').split('\n');
+  assert(first.endsWith('/DIR='+join(root,'示例 _ 软件')));
+  assert.equal(second,'/S /D='+join(root,'示例 _ 软件 (2)'));
+  console.log('Silent mode passed. Custom paths verified. Corrupt packages blocked.');
 }finally{
   server.close();
   rmSync(dir,{recursive:true,force:true,maxRetries:4});

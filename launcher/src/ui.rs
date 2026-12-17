@@ -8,8 +8,18 @@ use std::{
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
-    System::LibraryLoader::GetModuleHandleW,
-    UI::{Controls::*, Shell::ShellExecuteW, WindowsAndMessaging::*},
+    System::{
+        Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED},
+        LibraryLoader::GetModuleHandleW,
+    },
+    UI::{
+        Controls::*,
+        Shell::{
+            SHBrowseForFolderW, SHGetPathFromIDListW, ShellExecuteW, BIF_EDITBOX,
+            BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW,
+        },
+        WindowsAndMessaging::*,
+    },
 };
 enum Event {
     Loaded(Result<Vec<App>>),
@@ -62,6 +72,26 @@ unsafe fn control(
 }
 unsafe fn set(h: HWND, s: &str) {
     SetWindowTextW(h, wide(s).as_ptr());
+}
+unsafe fn browse(hwnd: HWND, edit: HWND) {
+    if CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED as u32) < 0 {
+        return;
+    }
+    let title = wide("选择安装根目录");
+    let mut buf = [0u16; 260];
+    let mut info: BROWSEINFOW = zeroed();
+    info.hwndOwner = hwnd;
+    info.pszDisplayName = buf.as_mut_ptr();
+    info.lpszTitle = title.as_ptr();
+    info.ulFlags = BIF_EDITBOX | BIF_NEWDIALOGSTYLE | BIF_RETURNONLYFSDIRS;
+    let pidl = SHBrowseForFolderW(&info);
+    if !pidl.is_null() {
+        if SHGetPathFromIDListW(pidl, buf.as_mut_ptr()) != 0 {
+            SetWindowTextW(edit, buf.as_ptr());
+        }
+        CoTaskMemFree(pidl.cast());
+    }
+    CoUninitialize();
 }
 unsafe fn cell(list: HWND, index: usize, col: i32, text: &str) {
     let mut buf = wide(text);
@@ -149,13 +179,43 @@ pub fn run() {
             wide("Microsoft YaHei UI").as_ptr(),
         );
         let sync = control(hwnd, "BUTTON", "同步清单", 1, 0, [318, 463, 114, 38], font);
+        control(hwnd, "STATIC", "安装根目录", 0, 0, [20, 22, 96, 26], font);
+        let root = control(
+            hwnd,
+            "EDIT",
+            &location::saved(),
+            8,
+            WS_BORDER | ES_AUTOHSCROLL as u32,
+            [120, 18, 510, 30],
+            font,
+        );
+        let browse_btn = control(hwnd, "BUTTON", "浏览…", 5, 0, [640, 16, 88, 34], font);
+        let reset = control(hwnd, "BUTTON", "恢复默认", 6, 0, [738, 16, 104, 34], font);
+        let fallback = control(
+            hwnd,
+            "BUTTON",
+            "不支持指定目录时使用厂商默认目录",
+            7,
+            BS_AUTOCHECKBOX as u32,
+            [20, 58, 310, 30],
+            font,
+        );
+        control(
+            hwnd,
+            "STATIC",
+            "根目录留空使用默认位置，填写后按软件名称分文件夹。",
+            0,
+            0,
+            [350, 62, 492, 28],
+            font,
+        );
         let list = control(
             hwnd,
             "SysListView32",
             "",
             11,
             WS_BORDER | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
-            [20, 18, 822, 388],
+            [20, 100, 822, 306],
             font,
         );
         SendMessageW(
@@ -222,7 +282,9 @@ pub fn run() {
         let mut apps: Vec<App> = Vec::new();
         let mut busy = true;
         let enable = |yes: bool| {
-            for h in [sync, list, all, start, site] {
+            for h in [
+                sync, list, all, start, site, root, browse_btn, reset, fallback,
+            ] {
                 EnableWindow(h, yes as i32);
             }
         };
@@ -333,6 +395,14 @@ pub fn run() {
                             set(status, "请选中有官网地址的软件行")
                         }
                     }
+                    5 => browse(hwnd, root),
+                    6 => {
+                        set(root, "");
+                        SendMessageW(fallback, BM_SETCHECK, 0, 0);
+                        if let Err(e) = location::remember("") {
+                            set(status, &e)
+                        }
+                    }
                     4 => {
                         let jobs: Vec<_> = apps
                             .iter()
@@ -344,7 +414,32 @@ pub fn run() {
                             set(status, "请勾选软件");
                             continue;
                         }
+                        let mut buf = vec![0u16; GetWindowTextLengthW(root) as usize + 1];
+                        let n = GetWindowTextW(root, buf.as_mut_ptr(), buf.len() as i32);
+                        let text = String::from_utf16_lossy(&buf[..n as usize]);
+                        let allow = SendMessageW(fallback, BM_GETCHECK, 0, 0) == 1;
+                        let layout = match location::Layout::new(&text, allow, &apps) {
+                            Ok(l) => l,
+                            Err(e) => {
+                                set(status, &e);
+                                continue;
+                            }
+                        };
                         let mut prompt=format!("从 {} 静默安装 {} 项？\n服务器安装包将校验 SHA256。无法识别的 EXE 会跳过。",SERVER,jobs.len());
+                        if layout.root.is_some() {
+                            prompt.push_str(if allow {
+                                "\n已知不支持指定目录的软件将使用默认目录。"
+                            } else {
+                                "\n已知不支持指定目录的软件将跳过。"
+                            });
+                            prompt.push_str("\n部分安装器或 WinGet 可能忽略目录参数。计划如下\n");
+                            for (_, p) in jobs.iter().take(8) {
+                                prompt.push_str(&format!("\n{}  →  {}", p.name, layout.preview(p)));
+                            }
+                            if jobs.len() > 8 {
+                                prompt.push_str("\n…")
+                            }
+                        }
                         if jobs.iter().any(|(_, p)| p.file.is_empty()) {
                             prompt.push_str("\nWinGet 会自动接受软件及来源协议。如缺失，将尝试注册或安装官方 WinGet 及所需组件。");
                         }
@@ -356,6 +451,14 @@ pub fn run() {
                         ) != IDOK
                         {
                             continue;
+                        }
+                        if let Err(e) = location::remember(text.trim()) {
+                            MessageBoxW(
+                                hwnd,
+                                wide(&e).as_ptr(),
+                                wide("未能记住目录，本次安装继续").as_ptr(),
+                                MB_OK,
+                            );
                         }
                         busy = true;
                         enable(false);
@@ -369,7 +472,8 @@ pub fn run() {
                                 };
                                 report("准备下载…".into());
                                 report(
-                                    install(&p, SERVER, &mut batch, report).unwrap_or_else(|e| e),
+                                    install(&p, SERVER, &mut batch, &layout, report)
+                                        .unwrap_or_else(|e| e),
                                 );
                             }
                             detect::scan(&mut updated);

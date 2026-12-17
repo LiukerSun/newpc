@@ -10,5 +10,17 @@ fn main() -> std::io::Result<()> {
         .append(true)
         .open(env::var_os("FIXTURE").expect("missing fixture log path"))?;
     let args = env::args().skip(1).collect::<Vec<_>>();
-    writeln!(record, "{}", args.join(" "))
+    let line = args.join(" ");
+    if let Ok(root) = env::var("FIXTURE_ROOT") {
+        if let Some((_, dir)) = line
+            .split_once(" /DIR=")
+            .or_else(|| line.split_once(" /D="))
+        {
+            let path = std::path::Path::new(dir);
+            assert_eq!(path.parent(), Some(std::path::Path::new(&root)));
+            std::fs::create_dir_all(path)?;
+            std::fs::write(path.join("installed.txt"), b"ok")?;
+        }
+    }
+    writeln!(record, "{line}")
 }

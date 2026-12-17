@@ -13,6 +13,14 @@
 
 检测使用 Windows 卸载记录、常用安装目录和 PATH，结果留在本机。便携版和残留文件可能导致误判。已安装的旧版本不会自动升级。
 
+## 统一安装位置
+
+在启动器顶部输入或浏览选择安装根目录，例如 `D:\Apps`。启动器按后台软件名称分目录，例如 `D:\Apps\Git` 和 `D:\Apps\Clash Verge Rev`。非法字符会替换为下划线，同名目录按清单顺序追加 ` (2)` 等编号。确认安装后会在本机记住根目录。「恢复默认」清空设置。已有软件不会自动迁移。
+
+设置根目录后，Chrome 和未识别到常用目录属性的 MSI 默认跳过。勾选「不支持指定目录时使用厂商默认目录」可允许本批次使用默认位置。根目录留空时全部沿用厂商默认位置。
+
+启动器会向 Inno Setup、NSIS、7-Zip、可识别的 MSI 和 WinGet 传递目标路径。部分安装器可能忽略参数。安装返回成功但目标目录没有文件时会提示异常，不自动重试。已有文件的目录无法据此确认实际安装位置。
+
 ## 命令行
 
 在启动器所在目录打开 PowerShell。先检查清单，确认后再安装。
@@ -22,13 +30,17 @@
 Start-Process .\NewPC.exe -ArgumentList '--check' -Wait
 Get-Content "$env:TEMP\NewPC-install.log" -Encoding UTF8
 
+# 预览各软件目录。改用 --silent 执行，去掉 --allow-default 可跳过已知无法指定目录的项目
+Start-Process .\NewPC.exe -ArgumentList '--check --root "D:\My Apps" --allow-default' -Wait
+Get-Content "$env:TEMP\NewPC-install.log" -Encoding UTF8
+
 # 安装后台默认勾选的缺失项，启动器不再询问
 $p = Start-Process .\NewPC.exe -ArgumentList '--silent' -Wait -PassThru
 $p.ExitCode
 Get-Content "$env:TEMP\NewPC-install.log" -Encoding UTF8
 ```
 
-每次运行覆盖上次日志。退出码 `0` 表示处理成功，包括跳过已安装项。`1` 表示处理失败或遇到未适配的安装包。`2` 表示参数错误。Windows 仍可能要求管理员授权。
+命令行不读取界面保存的目录，省略 `--root` 时使用厂商默认位置。每次运行覆盖上次日志。退出码 `0` 表示处理成功，包括跳过已安装项。`1` 表示处理失败或因不支持安装参数而跳过。`2` 表示参数错误。Windows 仍可能要求管理员授权。
 
 ## 维护软件清单
 
@@ -77,7 +89,7 @@ Get-Content "$env:TEMP\NewPC-install.log" -Encoding UTF8
 
 ## 本地开发
 
-Windows x64 需要 Rust stable、Node.js 18+ 和可用的 Rust 链接器。MSVC 工具链需要 Visual Studio C++ 构建工具。静默安装测试用 Rust 编译[模拟安装包](tests/fixture.rs)，仅记录调用参数。
+Windows x64 需要 Rust stable、Node.js 18+ 和可用的 Rust 链接器。MSVC 工具链需要 Visual Studio C++ 构建工具。静默安装测试用 Rust 编译[模拟安装包](tests/fixture.rs)，记录调用参数并在临时目录验证目标路径。
 
 ```powershell
 # 在仓库根目录运行

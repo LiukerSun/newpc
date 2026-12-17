@@ -5,6 +5,8 @@ mod download;
 mod http;
 mod install;
 mod installer;
+mod location;
+mod msi;
 mod ui;
 mod winget;
 use catalog::{catalog, App};
@@ -18,15 +20,21 @@ fn wide(s: &str) -> Vec<u16> {
 fn err(e: std::io::Error) -> String {
     e.to_string()
 }
-fn unattended(base: &str, check: bool) -> Result<()> {
+fn unattended(base: &str, check: bool, root: &str, allow_default: bool) -> Result<()> {
     let mut log = fs::File::create(env::temp_dir().join("NewPC-install.log")).map_err(err)?;
     let mut list = catalog(base).inspect_err(|e| {
+        let _ = writeln!(log, "{e}");
+    })?;
+    let layout = location::Layout::new(root, allow_default, &list).inspect_err(|e| {
         let _ = writeln!(log, "{e}");
     })?;
     detect::scan(&mut list);
     let mut failed = false;
     let mut batch = winget::Batch::default();
     for p in list.iter().filter(|p| check || p.selected) {
+        if check && layout.root.is_some() {
+            writeln!(log, "{}  计划 · {}", p.id, layout.preview(p)).map_err(err)?;
+        }
         let result = if let Some(found) = &p.installed {
             Ok(format!("{found} · 跳过"))
         } else if check {
@@ -37,7 +45,7 @@ fn unattended(base: &str, check: bool) -> Result<()> {
             };
             Ok(format!("未检测到 · {method} 默认选中={}", p.selected))
         } else {
-            install(p, base, &mut batch, |msg| {
+            install(p, base, &mut batch, &layout, |msg| {
                 if !msg.starts_with("已下载") {
                     let _ = writeln!(log, "{}  {msg}", p.id);
                 }
@@ -59,10 +67,28 @@ fn unattended(base: &str, check: bool) -> Result<()> {
     }
 }
 fn main() {
-    match env::args().nth(1).as_deref() {
+    let mut args = env::args().skip(1);
+    match args.next().as_deref() {
         None => ui::run(),
         Some(flag @ ("--silent" | "--check")) => {
-            if unattended(SERVER, flag == "--check").is_err() {
+            let mut root = String::new();
+            let mut allow = false;
+            while let Some(arg) = args.next() {
+                match arg.as_str() {
+                    "--root" if root.is_empty() => {
+                        root = args.next().unwrap_or_default();
+                        if root.trim().is_empty() {
+                            std::process::exit(2)
+                        }
+                    }
+                    "--allow-default" if !allow => allow = true,
+                    _ => std::process::exit(2),
+                }
+            }
+            if allow && root.is_empty() {
+                std::process::exit(2)
+            }
+            if unattended(SERVER, flag == "--check", &root, allow).is_err() {
                 std::process::exit(1)
             }
         }
@@ -80,6 +106,8 @@ mod tests {
         let result = unattended(
             &format!("http://127.0.0.1:{port}"),
             env::var("FIXTURE_FLAG").unwrap() == "--check",
+            &env::var("FIXTURE_ROOT").unwrap_or_default(),
+            false,
         );
         assert_eq!(
             result.is_ok(),
