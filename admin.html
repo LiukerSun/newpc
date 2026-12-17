@@ -1,0 +1,71 @@
+﻿<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NewPC · 软件管理</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f7fb;color:#152642;font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+main,nav{width:min(1420px,94%);margin:auto}
+nav,section,footer,.tools,.actions{display:flex;align-items:center;gap:12px}
+header{background:#122848;color:#ccdbef}nav{height:62px}
+strong{font-size:21px;color:white}a{color:white;margin-left:auto;text-decoration:none}
+section{margin:30px 0 20px}h1{font-size:25px;margin:0 auto 0 0}
+button,input{font:inherit;color:inherit}
+button{border:1px solid #d6dfed;border-radius:7px;padding:9px 16px;background:white;cursor:pointer;font-weight:500}
+button:hover{background:#eef4ff}button:disabled{opacity:.5;cursor:default}
+#add{background:#2358cd;color:white;border-color:transparent}#add:hover{background:#1746ad}
+.panel{border-radius:12px;overflow:hidden;border:1px solid #dce3ef;background:white;box-shadow:0 4px 16px #182d5006}
+.tools,footer{padding:15px 20px;justify-content:space-between;flex-wrap:wrap;color:#52647b}
+#search{border:1px solid #d6dfed;border-radius:7px;padding:8px 12px;width:min(310px,100%)}
+.scroll{overflow:auto;max-height:65vh}
+table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%;min-width:1040px;text-align:left}
+th,td{padding:12px 10px;border-bottom:1px solid #e7ecf3}
+th{background:#f2f5fa;color:#52647b;position:sticky;top:0;font-size:13px;font-weight:600;z-index:1}
+th:first-child,td:first-child{padding-left:20px}
+th:nth-child(4),td:nth-child(4){text-align:center;width:90px}
+th:nth-child(1){width:18%}th:nth-child(2){width:21%}th:nth-child(5){width:124px}th:last-child{width:216px}
+tr:hover td,tr:focus-within td{background:#f8faff}
+[data-key]{width:100%;padding:7px;border:1px solid transparent;border-radius:5px;background:transparent;text-overflow:ellipsis}
+[data-key=name]{font-weight:600}[data-key=id]{font:13px Consolas,monospace}[data-key=url]{color:#536781}
+tr:hover [data-key],tr:focus-within [data-key]{background:white;border-color:#dce4f0}
+:focus-visible{outline:2px solid #386bde;outline-offset:1px}
+input[type=checkbox]{width:17px;height:17px;cursor:pointer;accent-color:#2358cd}
+small{display:inline-block;background:#ebf2ff;color:#2457ba;font-size:12px;padding:3px 9px;border-radius:6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+small.hosted{background:#e2f6ee;color:#11684e}
+.actions{gap:9px}.actions button{border:0;padding:5px 4px;color:#2259ce;background:transparent;font-size:13px}
+.actions button:hover{text-decoration:underline}.actions .remove{color:#b52b41}
+#empty{text-align:center;padding:30px;color:#63758c}
+#status{color:#2358cd}footer{font-size:13px}
+@media(max-width:680px){section{gap:7px}h1{font-size:19px}button{padding:8px}nav,body{font-size:13px}.tools,footer{padding:12px}}
+</style>
+<style>
+progress{width:100%;height:10px;accent-color:#2358cd;display:block;margin:5px 0}
+progress[hidden]{display:none}
+.detail{font-size:12px;color:#365278;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.detail.success{color:#11684e}.detail.error{color:#b52b41}
+</style>
+<header><nav><strong>NewPC</strong> / 软件管理<a href="./NewPC.exe" download>下载启动器 ↓</a></nav></header>
+<main>
+<section><h1>装机清单</h1><button id="save" disabled>发布清单</button><button id="add" disabled>＋ 添加软件</button></section>
+<div class="panel">
+<div class="tools"><input type="search" id="search" aria-label="搜索软件" placeholder="搜索软件名称或 ID"><span id="count"></span></div>
+<div class="scroll">
+<table aria-label="装机软件">
+<thead><tr><th>软件名称</th><th>软件 ID</th><th>官网（可选）</th><th>默认选中</th><th>安装来源</th><th>操作</th></tr></thead>
+<tbody id="list"></tbody>
+</table>
+<div id="empty" hidden></div>
+</div>
+<footer><span id="status" role="status">正在读取清单…</span><span>点击单元格编辑 · 支持 EXE、MSI，单个最大 2 GiB</span></footer>
+</div>
+<template>
+<tr>
+<td><input aria-label="软件名称" data-key="name" maxlength="64" placeholder="软件名称"></td>
+<td><input aria-label="软件 ID" data-key="id" maxlength="128" placeholder="例如 Git.Git" spellcheck="false"></td>
+<td><input aria-label="官网" data-key="url" placeholder="https://" spellcheck="false"></td>
+<td><input aria-label="默认选中" type="checkbox"></td>
+<td><small></small></td>
+<td><div class="actions"><button class="pick">上传</button><input type="file" accept=".msi,.exe" hidden>
+<button class="reset">改用 WinGet</button><button class="remove">移除</button></div>
+<progress hidden></progress><div class="detail" role="status" hidden></div></td>
+</tr></template>
+</main><script src="./admin.js"></script></html>

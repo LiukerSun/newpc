@@ -1,0 +1,9 @@
+﻿[
+  {"name":"Clash Verge Rev","id":"ClashVergeRev.ClashVergeRev","url":"https://github.com/clash-verge-rev/clash-verge-rev/releases/latest","selected":true},
+  {"name":"Google Chrome","id":"Google.Chrome","url":"https://www.google.com/chrome/","selected":true},
+  {"name":"Git","id":"Git.Git","url":"https://git-scm.com/downloads/win","selected":true},
+  {"name":"Codex CLI","id":"OpenAI.Codex","url":"https://developers.openai.com/codex/cli/","selected":true},
+  {"name":"GitHub CLI","id":"GitHub.cli","url":"https://cli.github.com/","selected":false},
+  {"name":"Visual Studio Code","id":"Microsoft.VisualStudioCode","url":"https://code.visualstudio.com/","selected":false},
+  {"name":"7-Zip","id":"7zip.7zip","url":"https://www.7-zip.org/","selected":false}
+]

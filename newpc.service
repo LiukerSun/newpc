@@ -1,0 +1,19 @@
+[Unit]
+Description=NewPC catalog
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=newpc
+WorkingDirectory=/opt/newpc
+Environment=DATA_DIR=/var/lib/newpc
+EnvironmentFile=/etc/newpc.env
+ExecStart=/usr/bin/node /opt/newpc/server.mjs
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

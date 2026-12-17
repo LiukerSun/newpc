@@ -1,0 +1,12 @@
+NewPC.exe
+NewPC.zip
+*.local.json
+*.bak
+data/
+server.txt
+*.env
+*.tar.gz
+ClientTest.exe
+NewPC-source.zip
+target/
+/deploy.sh
