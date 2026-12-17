@@ -1,6 +1,10 @@
 use std::{env, fs::OpenOptions, io::Write};
 
 fn main() -> std::io::Result<()> {
+    #[cfg(inno)]
+    std::hint::black_box(b"Inno Setup Setup Data (6.7.0)\0rDlPtS");
+    #[cfg(nsis)]
+    std::hint::black_box(b"\xef\xbe\xad\xdeNullsoftInst");
     let mut record = OpenOptions::new()
         .create(true)
         .append(true)

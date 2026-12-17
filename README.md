@@ -38,9 +38,13 @@ Get-Content "$env:TEMP\NewPC-install.log" -Encoding UTF8
 
 | 安装来源 | 配置方式 |
 | --- | --- |
-| WinGet | 填写准确的包 ID，留空安装包。安装时自动接受软件和源协议。 |
+| WinGet | 填写准确的包 ID，留空安装包。需要时自动补装 WinGet，安装时自动接受软件和源协议。 |
 | MSI | 上传官方 MSI，启动器使用 `/qn /norestart`。 |
-| EXE | 使用下表中的 ID 和对应的官方安装器。未知 EXE 会跳过并记录原因。 |
+| EXE | 下载校验后识别 Inno Setup、NSIS。其他安装器仅支持下表中的专用参数，无法识别时跳过并记录原因。 |
+
+### 静默安装规则
+
+已上传的安装包不依赖 WinGet。新增 Inno Setup 或 NSIS 软件时，无需在启动器中注册 ID。识别依据是安装包前 8 MiB 的文件特征，实际是否完全静默取决于厂商实现。`--check` 不下载安装包，因此只报告计划，不验证 EXE 类型。
 
 | 软件 | ID | 静默方式 |
 | --- | --- | --- |
@@ -48,7 +52,15 @@ Get-Content "$env:TEMP\NewPC-install.log" -Encoding UTF8
 | Google Chrome | `Google.Chrome` | `/silent /install` |
 | Git | `Git.Git` | Inno Setup |
 | Visual Studio Code | `Microsoft.VisualStudioCode` | Inno Setup |
+| NVM for Windows | `AuthorSoftware.NVMWindows` | Inno Setup |
+| Warp | `Warp.Warp` | Inno Setup |
 | 7-Zip | `7zip.7zip` | `/S` |
+
+### 新电脑缺少 WinGet
+
+仅当待安装项依赖 WinGet 且本机缺少其执行别名时，启动器才会为当前用户尝试注册 App Installer。若注册失败，会按[微软文档](https://learn.microsoft.com/windows/package-manager/winget/)通过 PowerShell Gallery 获取 NuGet 提供程序和 Microsoft.WinGet.Client，调用 `Repair-WinGetPackageManager`。已有模块时直接使用。
+
+每批最多尝试一次，等待上限 5 分钟。网络、权限或系统策略可能阻止补装。失败时，相关项目显示错误，后续独立安装包照常处理。已有 WinGet 但软件源异常时不会自动重装。启动器不会更改执行策略或绕过 UAC。
 
 单个安装包最大 2 GiB。运行前会核对 SHA256。清单和安装包默认可公开下载，请核实发布者签名及分发权限。不要上传账号凭据、订阅或私钥。
 

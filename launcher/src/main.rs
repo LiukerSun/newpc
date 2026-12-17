@@ -4,7 +4,9 @@ mod detect;
 mod download;
 mod http;
 mod install;
+mod installer;
 mod ui;
+mod winget;
 use catalog::{catalog, App};
 use install::{install, plan};
 use std::{env, fs, io::Write, path::PathBuf};
@@ -23,13 +25,23 @@ fn unattended(base: &str, check: bool) -> Result<()> {
     })?;
     detect::scan(&mut list);
     let mut failed = false;
+    let mut batch = winget::Batch::default();
     for p in list.iter().filter(|p| check || p.selected) {
         let result = if let Some(found) = &p.installed {
             Ok(format!("{found} · 跳过"))
         } else if check {
-            plan(p).map(|v| format!("未检测到 · {v} 默认选中={}", p.selected))
+            let method = match plan(p) {
+                "EXE" => "EXE，下载校验后识别安装器",
+                "WinGet" if !winget::available() => "WinGet 未找到，安装时尝试补装",
+                other => other,
+            };
+            Ok(format!("未检测到 · {method} 默认选中={}", p.selected))
         } else {
-            install(p, base, |_| {})
+            install(p, base, &mut batch, |msg| {
+                if !msg.starts_with("已下载") {
+                    let _ = writeln!(log, "{}  {msg}", p.id);
+                }
+            })
         };
         failed |= result.is_err();
         writeln!(

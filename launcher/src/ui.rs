@@ -113,7 +113,12 @@ pub fn run() {
         let hwnd = CreateWindowExW(
             0,
             class.as_ptr(),
-            wide("NewPC 3.1.1   ·   软件安装").as_ptr(),
+            wide(concat!(
+                "NewPC ",
+                env!("CARGO_PKG_VERSION"),
+                "   ·   软件安装"
+            ))
+            .as_ptr(),
             WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
@@ -240,7 +245,7 @@ pub fn run() {
                                     for (i, p) in apps.iter().enumerate() {
                                         cell(list, i, 0, &p.name);
                                         cell(list, i, 1, &p.id);
-                                        cell(list, i, 2, plan(p).unwrap_or("EXE"));
+                                        cell(list, i, 2, plan(p));
                                         cell(
                                             list,
                                             i,
@@ -253,10 +258,14 @@ pub fn run() {
                                             4,
                                             if p.installed.is_some() {
                                                 "默认跳过"
-                                            } else if plan(p).is_ok() {
-                                                "待安装"
                                             } else {
-                                                "未适配静默参数"
+                                                match plan(p) {
+                                                    "EXE" => "安装时自动识别",
+                                                    "WinGet" if !winget::available() => {
+                                                        "需要补装 WinGet"
+                                                    }
+                                                    _ => "待安装",
+                                                }
                                             },
                                         );
                                         select(list, i, p.selected && p.installed.is_none());
@@ -335,7 +344,10 @@ pub fn run() {
                             set(status, "请勾选软件");
                             continue;
                         }
-                        let prompt=format!("从 {} 静默安装 {} 项？\n服务器安装包将校验 SHA256。WinGet 自动接受软件及来源协议。",SERVER,jobs.len());
+                        let mut prompt=format!("从 {} 静默安装 {} 项？\n服务器安装包将校验 SHA256。无法识别的 EXE 会跳过。",SERVER,jobs.len());
+                        if jobs.iter().any(|(_, p)| p.file.is_empty()) {
+                            prompt.push_str("\nWinGet 会自动接受软件及来源协议。如缺失，将尝试注册或安装官方 WinGet 及所需组件。");
+                        }
                         if MessageBoxW(
                             hwnd,
                             wide(&prompt).as_ptr(),
@@ -350,12 +362,15 @@ pub fn run() {
                         let tx = tx.clone();
                         let mut updated = apps.clone();
                         thread::spawn(move || {
+                            let mut batch = winget::Batch::default();
                             for (i, p) in jobs {
                                 let report = |s| {
                                     let _ = tx.send(Event::Progress(i, s));
                                 };
                                 report("准备下载…".into());
-                                report(install(&p, SERVER, report).unwrap_or_else(|e| e));
+                                report(
+                                    install(&p, SERVER, &mut batch, report).unwrap_or_else(|e| e),
+                                );
                             }
                             detect::scan(&mut updated);
                             let _ = tx.send(Event::Done(updated));
