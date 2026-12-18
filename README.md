@@ -102,6 +102,8 @@ node deploy/package.mjs # 生成 Debian 部署包，需要 tar
 
 ## 自动发布
 
-推送到 `main` 或在 [Actions](https://github.com/REPOSITORY_OWNER/newpc/actions/workflows/release.yml) 手动运行工作流。测试通过后会发布 [NewPC.exe](https://github.com/REPOSITORY_OWNER/newpc/releases/latest/download/NewPC.exe)、[NewPC.zip](https://github.com/REPOSITORY_OWNER/newpc/releases/latest/download/NewPC.zip) 和 [SHA256SUMS.txt](https://github.com/REPOSITORY_OWNER/newpc/releases/latest/download/SHA256SUMS.txt)。可用 `Get-FileHash .\NewPC.exe` 核对同一版本的校验值。
+推送到 `main` 时，只有启动器、Rust 依赖、工具链或构建脚本变更才触发 Windows 编译。也可在 [Actions](https://github.com/REPOSITORY_OWNER/newpc/actions/workflows/release.yml) 手动发布。测试通过后会发布 [NewPC.exe](https://github.com/REPOSITORY_OWNER/newpc/releases/latest/download/NewPC.exe)、[NewPC.zip](https://github.com/REPOSITORY_OWNER/newpc/releases/latest/download/NewPC.zip) 和 [SHA256SUMS.txt](https://github.com/REPOSITORY_OWNER/newpc/releases/latest/download/SHA256SUMS.txt)。可用 `Get-FileHash .\NewPC.exe` 核对同一版本的校验值。
+
+管理页面、服务端和部署脚本改动单独运行 Linux 测试，不自动部署。仅修改文档会跳过两个工作流。
 
 GitHub 下载需要有私有仓库访问权限。服务器 上的启动器单独部署，版本可能与 GitHub 不同。

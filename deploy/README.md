@@ -67,3 +67,11 @@ curl -fsS https://downloads.example.invalid/newpc/NewPC.exe | sha256sum
 后台首次搜索会用 Python 3 从微软下载 WinGet 索引，缓存到数据目录的 `winget.json`。超过 24 小时后首次查询会触发后台更新。更新失败时继续使用上次缓存，5 分钟后可重试。若首次下载失败，请检查服务器能否访问 `https://cdn.winget.microsoft.com/cache/source.msix` 及服务日志。手动添加软件不依赖索引。
 
 首次启动时，服务将 `server/apps.json` 复制为数据目录中的 `apps.json`。之后通过后台发布清单。替换或移除软件不会自动删除旧文件。清理 `files/` 前先备份，并确认旧文件已无清单引用和进行中的下载。
+## 自动同步 GitHub Release
+
+升级现有站点时先备份。更新服务端文件（含 `server/releases.mjs`）和随包的 `NewPC.exe`，保留原数据目录。已有服务请勿重跑首次部署脚本。
+
+1. 使用 Node.js 20+。为私有仓库 REPOSITORY_OWNER/newpc 创建只读 Contents 的细粒度令牌，仅在服务的 EnvironmentFile 中设置 `NEWPC_RELEASE_TOKEN`。首次部署脚本使用 `/etc/newpc-example.env`，标准模板使用 `/etc/newpc.env`。限制文件权限为 600，重启对应服务。不要把令牌写进客户端、仓库或网页。
+2. 首页按钮改为 `href="/newpc/NewPC.exe" download="NewPC.exe"`。按代理模板将旧路径 `/NewPCSetup.exe` 转发到新版，若已有同名规则请替换。检查配置后重载代理。
+3. 请求 `/newpc/release.json` 和 `/newpc/NewPC.exe`，核对 tag 及 SHA256。首次请求及距上次检查超过 60 秒的请求会查询 GitHub 最新正式版。下载通过校验后才替换缓存。失败时沿用已校验缓存，没有缓存则提供随包文件。未配置令牌时只提供随包文件，版本查询返回 503。
+4. 3.5.0 起，图形启动器启动时检查版本和构建号，用户同意后用浏览器下载，需手动运行。旧启动器需先从网站更新一次。静默模式不检查。

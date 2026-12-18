@@ -3,6 +3,13 @@ name: Build and release NewPC
 on:
   push:
     branches: [main]
+    paths:
+      - 'launcher/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.cargo/**'
+      - 'rust-toolchain*'
+      - 'build.cmd'
   workflow_dispatch:
 
 permissions:
@@ -57,8 +64,15 @@ jobs:
           $head = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if ($head -ne $env:GITHUB_SHA) {
-            Write-Host 'Skipping release because main has advanced.'
-            exit 0
+            # Web-only pushes do not schedule a replacement Windows build.
+            $diff = gh api "repos/$env:GITHUB_REPOSITORY/compare/$env:GITHUB_SHA...$head" | ConvertFrom-Json
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $inputs = '^(launcher/|Cargo\.toml$|Cargo\.lock$|\.cargo/|rust-toolchain|build\.cmd$)'
+            $changed = $diff.files | Where-Object { $_.filename -match $inputs -or $_.previous_filename -match $inputs }
+            if ($changed -or $diff.files.Count -ge 300 -or $diff.status -ne 'ahead') {
+              Write-Host 'Skipping stale build or incomplete comparison.'
+              exit 0
+            }
           }
           $package = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
           $version = $package.packages[0].version

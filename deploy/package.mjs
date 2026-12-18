@@ -8,7 +8,7 @@ const archive = 'NewPC-server.tar.gz';
 // Keep runtime data and local credentials out of the deployment package.
 const files = [
   'NewPC.exe', 'README.md',
-  'server/server.mjs', 'server/auth.mjs', 'server/storage.mjs',
+  'server/server.mjs', 'server/releases.mjs', 'server/auth.mjs', 'server/storage.mjs',
   'server/winget.mjs', 'server/winget.py',
   'server/apps.json', 'server/admin/admin.html', 'server/admin/admin.js',
 ];

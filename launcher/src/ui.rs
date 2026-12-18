@@ -25,6 +25,7 @@ use windows_sys::Win32::{
     },
 };
 enum Event {
+    Update(String),
     Loaded(Result<Vec<App>>),
     Progress(usize, String),
     Done(Vec<App>),
@@ -315,12 +316,29 @@ pub fn run() {
         enable(false);
         ShowWindow(hwnd, SW_SHOW);
         SetTimer(hwnd, 1, 120, None);
+        let updates = tx.clone();
+        thread::spawn(move || {
+            if let Some(tag) = crate::update::available() {
+                let _ = updates.send(Event::Update(tag));
+            }
+        });
         load(tx.clone());
         let mut msg: MSG = zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
             if msg.message == WM_TIMER {
                 while let Ok(evt) = rx.try_recv() {
                     match evt {
+                        Event::Update(tag) => {
+                            let prompt = format!("发现新版本 {tag}，是否用浏览器下载？\n下载后请手动运行新版。");
+                            if MessageBoxW(hwnd, wide(&prompt).as_ptr(), wide("NewPC 更新").as_ptr(),
+                                MB_YESNO | MB_ICONQUESTION) == IDYES {
+                                let url = wide(&format!("{SERVER}/NewPC.exe"));
+                                if ShellExecuteW(hwnd, wide("open").as_ptr(), url.as_ptr(),
+                                    null_mut(), null_mut(), SW_SHOW) as isize <= 32 {
+                                    set(status, "无法打开浏览器，请从官网下载新版");
+                                }
+                            }
+                        }
                         Event::Loaded(result) => {
                             busy = false;
                             enable(true);

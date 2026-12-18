@@ -1,0 +1,32 @@
+name: Test NewPC web and server
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - 'deploy/**'
+      - 'tests/server.mjs'
+      - 'tests/releases.mjs'
+      - '.github/workflows/server.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check admin JavaScript and test server package
+        run: |
+          node --check server/admin/admin.js
+          node tests/releases.mjs
+          # The download route needs a file. This fixture stays on the runner.
+          printf 'MZ-test' > NewPC.exe
+          node deploy/package.mjs
+          node tests/server.mjs --package

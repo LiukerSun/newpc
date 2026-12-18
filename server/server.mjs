@@ -1,3 +1,4 @@
+import {releases} from './releases.mjs';
 import http from 'node:http';
 import {createReadStream,readFileSync,existsSync,statSync} from 'node:fs';
 import {pipeline} from 'node:stream/promises';
@@ -8,6 +9,7 @@ import {searchWinGet} from './winget.mjs';
 import {dir,catalog,validFile,max,check,upload,etag,publish} from './storage.mjs';
 
 const root=fileURLToPath(new URL('.',import.meta.url));
+const latest=releases(dir,process.env.NEWPC_RELEASE_TOKEN);
 const server=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Cache-Control','no-store');
@@ -30,9 +32,17 @@ const server=http.createServer(async(req,res)=>{
         res.setHeader('Content-Length',statSync(filename).size);
         return await pipeline(createReadStream(filename),res);
       }
-      if(path==='/NewPC.exe' && existsSync(resolve(root,'../NewPC.exe'))) {
+      if(path==='/NewPC.exe' || path==='/NewPCSetup.exe' || path==='/release.json'){
+        const release=await latest();
+        if(path==='/release.json'){
+          if(!release) return res.writeHead(503).end('{}');
+          return res.end(JSON.stringify({tag:release.tag,digest:release.digest}));
+        }
+        const local=resolve(root,'../NewPC.exe');
+        check(release || existsSync(local),'Launcher unavailable',503);
         res.setHeader('Content-Type','application/octet-stream');
-        return res.end(readFileSync(resolve(root,'../NewPC.exe')));
+        res.setHeader('Content-Disposition','attachment; filename="NewPC.exe"');
+        return res.end(release?.bytes ?? readFileSync(local));
       }
     }
     check(path.startsWith('/admin'),'未找到',404);

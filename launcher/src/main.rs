@@ -8,6 +8,7 @@ mod installer;
 mod location;
 mod msi;
 mod ui;
+mod update;
 mod winget;
 use catalog::{catalog, App};
 use install::{install, plan};

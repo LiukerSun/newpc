@@ -54,6 +54,8 @@ try {
   assert.equal((await (await get('apps.json')).json())[0].sha256,digest);
   assert.equal(await (await get('files/'+file)).text(),data);
   assert.equal((await get('NewPC.exe')).status,200);
+  assert.equal((await get('NewPCSetup.exe')).status,200);
+  assert.equal((await get('release.json')).status,503);
   console.log('Server tests passed');
 } finally {
   if(child.exitCode===null){child.kill();await once(child,'exit');}
