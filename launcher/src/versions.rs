@@ -108,6 +108,9 @@ pub fn apply(p: &mut App, version: Option<&str>) -> Result<()> {
 pub fn label(p: &App) -> String {
     match &p.target {
         Some(v) => format!("{}@{v}", p.id),
+        None if p.tool.is_some_and(|t| t.key == "java") && p.installed.is_some() => {
+            "Java JDK".into()
+        }
         None => p.id.clone(),
     }
 }

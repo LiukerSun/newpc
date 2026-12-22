@@ -30,12 +30,14 @@
 | Rust | `rust` | [rustup 官方](https://rust-lang.github.io/rustup/installation/other.html) x64 GNU 工具链，含 rustc、Cargo |
 | Python | `python` | WinGet · Python 3.14 与 pip |
 | Node.js | `node` | WinGet · Node.js LTS 与 npm。已有可检测的 Node.js 和 npm 时跳过，包括 NVM 管理的版本 |
-| Java | `java` | WinGet · Microsoft OpenJDK 21 |
+| Java | `java` | 已有 JDK（含 17）时跳过。未安装时默认通过 WinGet 安装 Microsoft OpenJDK 21 |
 | .NET | `dotnet` | WinGet · .NET SDK 10 |
 
 Go 从官方清单选择 Windows x64 稳定版 MSI。Rust 列表读取官方近期发布记录。首次安装 Go 和 Rust 时会从官方站点下载安装包并校验 SHA256。检测到相应管理器时，指定的 Rust GNU 工具链、Node.js 和 Python 分别通过 rustup、NVM 和 pyenv-win 添加。安装后可在版本菜单中单独确认切换。
 
 其余版本从 WinGet 查询，包括 Python 3.8 到 3.15、Node.js 偶数主版本 16 至 26、Microsoft OpenJDK 11、17、21、25 和 .NET SDK 6 至 11。具体版本以来源提供的列表为准。仅有嵌入式 Python 或 .NET 运行时时，仍可能缺少 pip 或 SDK。
+
+Java 卡片优先显示 `JAVA_HOME` 指向的 JDK 版本。以 Microsoft OpenJDK 为例，Java 版本 `17.0.21.1` 和安装包版本 `17.0.21.103` 可以对应同一份 JDK。版本菜单会把两者放在同一行。只有 Java 运行时、没有 `javac` 时会提示「缺少 JDK」。
 
 检测使用 Windows 卸载记录、常用安装目录、版本文件、程序资源和 PATH。扫描时不会运行发现的开发工具，结果留在本机。便携版和残留文件可能导致误判。安装后如显示「待复检」，请稍后点击「重新检测」。
 

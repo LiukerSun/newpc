@@ -60,7 +60,7 @@ impl Row {
             return app.id.clone();
         };
         if let Some(v) = &app.target {
-            if !app.versions.is_empty() && !app.versions.contains(v) {
+            if !app.versions.is_empty() && app.installed_version(v).is_none() {
                 return format!("待安装  {v}  ·  {}", plan(app));
             }
             if app.active() != Some(v.as_str())
@@ -1335,6 +1335,26 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn jdk17_on_open_is_not_added_to_install_missing() {
+        let mut app = dev::pick("java").unwrap().remove(0);
+        app.installed = Some("已安装 17.0.21.1".into());
+        app.versions.push("17.0.21.1".into());
+        app.jdk_packages
+            .push(("17.0.21.1".into(), "17.0.21.103".into()));
+        for target in [None, Some("17.0.21.103")] {
+            versions::apply(&mut app, target).unwrap();
+            let mut page = Page::default();
+            page.loaded(Ok(vec![app.clone()]));
+            page.mark_missing(true);
+            let row = &page.rows[0];
+            assert_eq!(row.state(), "已安装");
+            assert_eq!(row.version_text(), "17.0.21.1");
+            assert!(!row.description().contains("待安装"));
+            assert!(page.jobs(None).is_empty());
+        }
+    }
 
     #[test]
     fn version_control_keeps_local_and_target_separate() {

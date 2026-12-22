@@ -51,7 +51,7 @@ fn choice(app: &App, selected: Option<String>) -> Choice {
         if app.manager.as_ref().is_some_and(|m| m.manages(v)) && app.active() != Some(v) {
             return Choice::Switch(v.clone());
         }
-        if app.versions.contains(v) {
+        if app.installed_version(v).is_some() {
             return if app.target.is_some() {
                 Choice::Target(None)
             } else {
@@ -95,11 +95,13 @@ fn options(app: &App, feed: &[String], q: &str) -> Vec<Option<String>> {
         .iter()
         .chain(app.target.iter())
         .filter(|v| {
-            v.starts_with(q) && versions::package(tool, v).is_some() && !app.versions.contains(*v)
+            v.starts_with(q)
+                && versions::package(tool, v).is_some()
+                && app.installed_version(v).is_none()
         })
         .cloned()
         .collect();
-    if !app.versions.iter().any(|v| v == q)
+    if app.installed_version(q).is_none()
         && versions::package(tool, q).is_some()
         && !values.iter().any(|v| v == q)
         && (values.is_empty() || q.matches('.').count() >= 2)
@@ -110,7 +112,13 @@ fn options(app: &App, feed: &[String], q: &str) -> Vec<Option<String>> {
     let mut rows: Vec<_> = app
         .versions
         .iter()
-        .filter(|v| v.starts_with(q))
+        .filter(|v| {
+            v.starts_with(q)
+                || app
+                    .jdk_packages
+                    .iter()
+                    .any(|(runtime, package)| runtime == *v && package.starts_with(q))
+        })
         .cloned()
         .map(Some)
         .collect();
@@ -125,7 +133,10 @@ fn options(app: &App, feed: &[String], q: &str) -> Vec<Option<String>> {
 fn description(app: &App, v: Option<&str>) -> String {
     match v {
         None => format!("默认安装方案    ·    {}", app.tool.unwrap().detail),
-        Some(v) => v.into(),
+        Some(v) => match app.jdk_packages.iter().find(|(runtime, _)| runtime == v) {
+            Some((_, package)) => format!("{v}    ·    安装包 {package}"),
+            None => v.into(),
+        },
     }
 }
 
@@ -169,7 +180,9 @@ unsafe fn refresh_list(h: HWND, s: &Picker, keep: Option<Option<String>>) {
             .map_or(&[], Vec::as_slice),
         &q,
     );
-    let wanted = keep.unwrap_or_else(|| (!q.is_empty()).then_some(q));
+    let wanted = keep
+        .unwrap_or_else(|| (!q.is_empty()).then_some(q))
+        .map(|v| s.app.installed_version(&v).map(String::from).unwrap_or(v));
     let selected = choices.iter().position(|v| *v == wanted);
     let labels = choices
         .iter()
@@ -218,7 +231,12 @@ unsafe fn draw_row(d: &DRAWITEMSTRUCT, s: &Picker) {
     }
     label(
         dc,
-        rect(36, r.top, r.right - 48, ITEM),
+        rect(
+            36,
+            r.top,
+            r.right - if v.is_some() { 130 } else { 48 },
+            ITEM,
+        ),
         &value,
         14,
         on,
@@ -519,6 +537,30 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> isize
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn jdk_package_and_runtime_are_one_installed_choice() {
+        let mut app = dev::catalog()
+            .into_iter()
+            .find(|a| a.tool.unwrap().key == "java")
+            .unwrap();
+        app.versions.push("17.0.21.1".into());
+        app.jdk_packages
+            .push(("17.0.21.1".into(), "17.0.21.103".into()));
+        let feed = vec!["17.0.21.103".into(), "17.0.21.102".into()];
+        assert_eq!(
+            options(&app, &feed, ""),
+            [Some("17.0.21.1".into()), None, Some("17.0.21.102".into())]
+        );
+        assert_eq!(
+            options(&app, &feed, "17.0.21.103"),
+            [Some("17.0.21.1".into())]
+        );
+        assert_eq!(choice(&app, Some("17.0.21.103".into())), Choice::Keep);
+        assert_eq!(
+            choice(&app, Some("17.0.21.102".into())),
+            Choice::Target(Some("17.0.21.102".into()))
+        );
+    }
     #[test]
     fn filter_keeps_default_and_exact_pins_distinct() {
         let mut app = dev::pick("go@1.25.0").unwrap().remove(0);

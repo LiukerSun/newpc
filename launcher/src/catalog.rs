@@ -10,6 +10,10 @@ pub(crate) struct App {
     pub(crate) target: Option<String>,
     #[serde(skip)]
     pub(crate) versions: Vec<String>,
+    // One JDK can have different runtime and Windows package versions.
+    // Keep aliases out of the list of distinct installed runtimes.
+    #[serde(skip)]
+    pub(crate) jdk_packages: Vec<(String, String)>,
     #[serde(skip)]
     pub(crate) manager: Option<crate::managers::Manager>,
     #[serde(skip)]
@@ -28,6 +32,18 @@ pub(crate) struct App {
     pub(crate) url: String,
 }
 impl App {
+    pub(crate) fn installed_version(&self, requested: &str) -> Option<&str> {
+        self.versions
+            .iter()
+            .find(|v| v.as_str() == requested)
+            .map(String::as_str)
+            .or_else(|| {
+                self.jdk_packages
+                    .iter()
+                    .find(|(_, package)| package == requested)
+                    .map(|(runtime, _)| runtime.as_str())
+            })
+    }
     pub(crate) fn active(&self) -> Option<&str> {
         self.manager.as_ref()?.current.as_deref()
     }

@@ -123,6 +123,28 @@ try {
   for(const v of ['1.98.1','1.100.1']){
     createToolFiles(join(dir,'.rustup','toolchains',v+'-x86_64-pc-windows-gnu','bin'),['rustc.exe','cargo.exe']);
   }
+  // Fresh processes must rediscover the JDK without a saved installation
+  // target. The Windows package revision differs from java --version.
+  const patchedJdk=join(dir,'Microsoft','jdk-17.0.21.103-hotspot');
+  createToolFiles(join(patchedJdk,'bin'),['java.exe']);
+  writeFileSync(join(patchedJdk,'release'),'IMPLEMENTOR="Microsoft"\r\nJAVA_VERSION="17.0.21.1"\r\nJAVA_RUNTIME_VERSION="17.0.21.1+2-LTS"\r\n');
+  writeFileSync(record,'');
+  assert.equal(presets('--check','--dev','java'),0);
+  assert.match(log(),/缺少 JDK/);
+  assert.doesNotMatch(log(),/已安装/);
+  createToolFiles(join(patchedJdk,'bin'),['javac.exe']);
+  for(const request of ['java@17.0.21.103','java','java@17.0.21.1','java']){
+    assert.equal(presets('--check','--dev',request),0);
+    assert.match(log(),/已安装 17\.0\.21\.1 · 跳过/);
+  }
+  for(const request of ['java@17.0.21.102','java@21.0.13.103']){
+    assert.equal(presets('--check','--dev',request),0);
+    assert.match(log(),/本机 17\.0\.21\.1 · WinGet/);
+    assert.doesNotMatch(log(),/跳过/);
+  }
+  assert.equal(presets('--silent','--dev','java'),0);
+  assert.equal(presets('--silent','--dev','java@17.0.21.103'),0);
+  assert.equal(readFileSync(record,'utf8'),'');
   const java=join(dir,'Microsoft','jdk-17');
   createToolFiles(join(java,'bin'),['javac.exe']);
   writeFileSync(join(java,'release'),'JAVA_VERSION="17.0.13"\nJAVA_RUNTIME_VERSION="17.0.13+11-LTS"');

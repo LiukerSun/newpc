@@ -201,12 +201,15 @@ fn rust_version(root: &Path) -> Option<String> {
     version.or_else(|| Some(root.file_name()?.to_str()?.split('-').next()?.into()))
 }
 
-fn java_version(release: &str) -> Option<String> {
+// JAVA_VERSION is the version shown by java and javac. A build suffix is
+// separate from the fourth (patch) component, e.g. 17.0.21.1+2-LTS.
+fn java_version(release: &str) -> Option<(String, Option<String>)> {
     let field = |key: &str| {
         release
+            .trim_start_matches('\u{feff}')
             .lines()
-            .find_map(|l| l.strip_prefix(key))
-            .map(|v| v.trim_matches('"'))
+            .find_map(|l| l.trim().strip_prefix(key))
+            .map(|v| v.trim().trim_matches('"'))
     };
     let v = field("JAVA_VERSION=")?;
     let normalized = match v.split('.').count() {
@@ -214,13 +217,45 @@ fn java_version(release: &str) -> Option<String> {
         2 => format!("{v}.0"),
         _ => v.into(),
     };
-    if let Some((base, build)) = field("JAVA_RUNTIME_VERSION=").and_then(|s| s.split_once('+')) {
-        let n = build.split('-').next()?;
-        if v == base && !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()) {
-            return Some(format!("{normalized}.{n}"));
-        }
+    if !versions::numeric(&normalized) {
+        return None;
     }
-    Some(normalized)
+    let build = field("JAVA_RUNTIME_VERSION=")
+        .and_then(|s| s.split_once('+'))
+        .filter(|(base, _)| *base == v && normalized.split('.').count() == 3)
+        .and_then(|(_, suffix)| suffix.split('-').next())
+        .map(|n| format!("{normalized}.{n}"))
+        .filter(|package| versions::numeric(package));
+    Some((normalized, build))
+}
+
+fn installed_jdk(bin: &Path) -> Option<(String, Option<String>)> {
+    let compiler = bin.join("javac.exe");
+    if !compiler.is_file() {
+        return None;
+    }
+    let home = bin.parent()?;
+    let (version, build) = fs::read_to_string(home.join("release"))
+        .ok()
+        .and_then(|data| java_version(&data))
+        .or_else(|| product_version(&compiler).map(|v| (v, None)))?;
+
+    // Microsoft encodes its MSI revision in the installation directory.
+    // For 17.0.21.1+2, for example, WinGet can report 17.0.21.103. Never
+    // treat every package with the same feature/update number as installed.
+    let package = home
+        .file_name()
+        .and_then(|s| s.to_str())
+        .and_then(|s| s.strip_prefix("jdk-")?.strip_suffix("-hotspot"))
+        .filter(|s| {
+            versions::numeric(s)
+                && s.split('.').count() == 4
+                && s.split('.').take(3).eq(version.split('.').take(3))
+        })
+        .map(String::from)
+        .or(build)
+        .filter(|p| p != &version);
+    Some((version, package))
 }
 
 // Empty version means the files are complete but the exact version is unknown.
@@ -262,18 +297,6 @@ pub(crate) fn inspect(key: &str, dir: &Path, found: &mut Vec<String>) {
             }
             v
         }
-        "java" if has("javac.exe") => {
-            let Some(release) = dir
-                .parent()
-                .and_then(|p| fs::read_to_string(p.join("release")).ok())
-            else {
-                return;
-            };
-            let Some(v) = java_version(&release) else {
-                return;
-            };
-            Some(v)
-        }
         "dotnet" if has("dotnet.exe") => {
             for sdk in children(&dir.join("sdk")) {
                 if let Some(v) = sdk
@@ -295,6 +318,9 @@ pub(crate) fn inspect(key: &str, dir: &Path, found: &mut Vec<String>) {
 
 #[cfg(test)]
 fn complete(key: &str, dir: &Path) -> bool {
+    if key == "java" {
+        return installed_jdk(dir).is_some();
+    }
     let mut found = vec![];
     inspect(key, dir, &mut found);
     !found.is_empty()
@@ -303,7 +329,6 @@ fn complete(key: &str, dir: &Path) -> bool {
 fn default_match(key: &str, v: &str) -> bool {
     match key {
         "python" => v.is_empty() || v.starts_with("3.14."),
-        "java" => v.starts_with("21."),
         "dotnet" => v.starts_with("10."),
         _ => true,
     }
@@ -316,6 +341,7 @@ pub fn detect(p: &mut App, tool: &Tool) {
     let programs = folder("ProgramFiles");
     let local = folder("LOCALAPPDATA");
     let home = folder("USERPROFILE");
+    let mut java_bin = None;
     match key {
         "go" => {
             dirs.extend(programs.map(|p| p.join(r"Go\bin")));
@@ -347,7 +373,8 @@ pub fn detect(p: &mut App, tool: &Tool) {
             dirs.extend(folder("NVM_SYMLINK"));
         }
         "java" => {
-            dirs.extend(folder("JAVA_HOME").map(|p| p.join("bin")));
+            java_bin = folder("JAVA_HOME").map(|p| p.join("bin"));
+            dirs.extend(java_bin.clone());
             if let Some(programs) = programs {
                 for vendor in ["Microsoft", "Java", "Eclipse Adoptium"] {
                     dirs.extend(children(&programs.join(vendor)).map(|p| p.join("bin")));
@@ -367,15 +394,32 @@ pub fn detect(p: &mut App, tool: &Tool) {
     dirs.sort();
     dirs.dedup();
     p.versions.clear();
+    p.jdk_packages.clear();
     if let Some(m) = &mut p.manager {
         m.inventory(key, &mut p.versions);
     }
+    let mut preferred_jdk = None;
     for dir in &dirs {
-        inspect(key, dir, &mut p.versions);
+        if key == "java" {
+            if let Some((v, package)) = installed_jdk(dir) {
+                if java_bin.as_ref() == Some(dir) {
+                    preferred_jdk = Some(v.clone());
+                }
+                if let Some(package) = package {
+                    p.jdk_packages.push((v.clone(), package));
+                }
+                p.versions.push(v);
+            }
+        } else {
+            inspect(key, dir, &mut p.versions);
+        }
     }
     versions::sort(&mut p.versions);
+    if let Some(v) = preferred_jdk {
+        p.versions.sort_by_key(|s| s != &v);
+    }
     let matched = if let Some(t) = p.target.as_ref() {
-        p.versions.iter().find(|v| *v == t)
+        p.installed_version(t)
     } else {
         p.versions
             .iter()
@@ -385,6 +429,7 @@ pub fn detect(p: &mut App, tool: &Tool) {
                     default_match(key, v) || p.manager.as_ref().is_some_and(|m| m.manages(v))
                 })
             })
+            .map(String::as_str)
     };
     p.installed = matched.map(|v| {
         if v.is_empty() {
@@ -403,6 +448,7 @@ pub fn detect(p: &mut App, tool: &Tool) {
         Some("版本未知".into())
     } else {
         match key {
+            "java" if dirs.iter().any(|d| d.join("java.exe").is_file()) => Some("缺少 JDK".into()),
             "python"
                 if dirs.iter().any(|d| {
                     d.join("python314.dll").is_file()
@@ -457,12 +503,19 @@ mod tests {
         assert_eq!(
             java_version("JAVA_VERSION=\"21.0.9\"\nJAVA_RUNTIME_VERSION=\"21.0.9+10-LTS\"")
                 .unwrap(),
-            "21.0.9.10"
+            ("21.0.9".into(), Some("21.0.9.10".into()))
         );
         assert_eq!(
             java_version("JAVA_VERSION=\"17\"\nJAVA_RUNTIME_VERSION=\"17+35-LTS\"").unwrap(),
-            "17.0.0.35"
+            ("17.0.0".into(), Some("17.0.0.35".into()))
         );
+        assert_eq!(
+            java_version("JAVA_VERSION=\"17.0.21.1\"\r\nJAVA_RUNTIME_VERSION=\"17.0.21.1+2-LTS\"")
+                .unwrap(),
+            ("17.0.21.1".into(), None)
+        );
+        assert!(java_version("JAVA_VERSION=\"17.0.21.1.2\"").is_none());
+        assert!(default_match("java", "17.0.21.1"));
     }
 
     #[test]
