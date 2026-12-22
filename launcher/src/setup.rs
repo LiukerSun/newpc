@@ -42,7 +42,26 @@ impl Layout {
         })
     }
     fn running(&self) -> bool {
-        env::current_exe().is_ok_and(|p| p.as_os_str().eq_ignore_ascii_case(self.exe.as_os_str()))
+        env::current_exe().is_ok_and(|p| self.is_target(&p))
+    }
+    fn is_target(&self, path: &Path) -> bool {
+        if path.as_os_str().eq_ignore_ascii_case(self.exe.as_os_str()) {
+            return true;
+        }
+        // The shell expands short (8.3) names. Compare the parent directories
+        // because uninstall has already moved the executable out of the way.
+        let (Some(name), Some(dir)) = (path.file_name(), path.parent()) else {
+            return false;
+        };
+        path.is_absolute()
+            && name.eq_ignore_ascii_case(self.exe.file_name().unwrap())
+            && fs::canonicalize(dir).is_ok_and(|actual| {
+                fs::canonicalize(self.exe.parent().unwrap()).is_ok_and(|expected| {
+                    actual
+                        .as_os_str()
+                        .eq_ignore_ascii_case(expected.as_os_str())
+                })
+            })
     }
     fn uninstall_cmd(&self) -> String {
         format!("\"{}\" --uninstall", self.exe.display())
@@ -92,8 +111,8 @@ impl Layout {
                     link.GetArguments(&mut arguments)?;
                     let len = target.iter().position(|&u| u == 0).unwrap_or(target.len());
                     return Ok(arguments[0] == 0
-                        && String::from_utf16_lossy(&target[..len])
-                            .eq_ignore_ascii_case(&self.exe.to_string_lossy()));
+                        && String::from_utf16(&target[..len])
+                            .is_ok_and(|p| self.is_target(Path::new(&p))));
                 }
                 link.SetPath(&app)?;
                 link.SetWorkingDirectory(&HSTRING::from(self.exe.parent().unwrap().as_os_str()))?;
@@ -345,6 +364,10 @@ mod tests {
         layout.install(b"v1", |_| Ok(())).unwrap();
         assert!(layout.owned().unwrap());
         assert!(layout.shortcut.is_file());
+        let full = fs::canonicalize(&layout.exe).unwrap();
+        assert!(layout.is_target(&full));
+        assert!(!layout.is_target(&full.with_file_name("Other.exe")));
+        assert!(!layout.is_target(&dir.join("NewPC.exe")));
         let reg = RegKey::predef(HKEY_CURRENT_USER)
             .open_subkey(&layout.key)
             .unwrap();
