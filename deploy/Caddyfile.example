@@ -1,7 +1,7 @@
-downloads.example.invalid {
-    redir /NewPCSetup.exe /newpc/NewPC.exe 302
-    redir /newpc /newpc/
-    handle_path /newpc/* {
-        reverse_proxy 127.0.0.1:8787
+{{SITE}} {
+    redir /NewPCSetup.exe {{PREFIX}}/NewPCSetup.exe 302
+    redir {{PREFIX}} {{PREFIX}}/
+    handle_path {{PREFIX}}/* {
+        reverse_proxy {{UPSTREAM}}
     }
 }

@@ -2,12 +2,12 @@
 
 在新 Windows 电脑上打开一个 EXE，同步常用软件清单，检测已安装的程序，再批量安装缺少的项目。
 
-**[下载 Windows x64 启动器](https://downloads.example.invalid/newpc/NewPC.exe)** · [GitHub 最新版](https://github.com/REPOSITORY_OWNER/newpc/releases/latest) · [软件管理后台](https://downloads.example.invalid/newpc/admin) · [部署指南](deploy/README.md)
+从仓库的 **Releases** 页面下载 Windows x64 版本。需要自行部署时，请阅读[部署指南](deploy/README.md)。
 
 ## 快速开始
 
 1. 双击 `NewPC.exe` 进入「开发环境」。点击卡片下方的「安装」可单独安装一项。点击卡片主体可多选，也可用「全选未安装」勾选缺少的环境。
-2. 要安装浏览器、编辑器等软件，请切换到「常用软件」。这里自动同步 `https://downloads.example.invalid/newpc/` 的清单，默认勾选后台推荐且未检测到的项目。手动勾选已安装的软件可重装。清单有变更时点击「同步清单」。
+2. 要安装浏览器、编辑器等软件，请切换到「常用软件」。这里会同步发布者配置的软件清单，默认勾选后台推荐且未检测到的项目。手动勾选已安装的软件可重装。清单有变更时点击「同步清单」。
 3. 核对底部已选项目，点击「一键安装」，确认来源和目标后开始。两个页面独立勾选，每次只安装当前页的选项。Windows 可能要求管理员权限。
 4. 完成后自动复检。点击「详情」可复制诊断信息，失败且未检测到的项目可单独重试。新装开发环境后请重新打开终端。
 
@@ -102,7 +102,7 @@ Get-Content "$env:TEMP\NewPC-install.log" -Encoding UTF8
 
 ## 维护软件清单
 
-在可信设备上登录[管理后台](https://downloads.example.invalid/newpc/admin)，点击「搜索 WinGet ID」，输入名称、别名或 ID，例如 `CC Switch` 或 `vscode`。核对发布者和 ID 后点击「添加」，新行默认不勾选。已有行可点击 ID 旁的「查找」填入 ID。搜索结果也支持复制 ID。
+在可信设备上登录自己部署的管理后台，点击「搜索 WinGet ID」，输入名称、别名或 ID，例如 `CC Switch` 或 `vscode`。核对发布者和 ID 后点击「添加」，新行默认不勾选。已有行可点击 ID 旁的「查找」填入 ID。搜索结果也支持复制 ID。
 
 仍可用右上角「添加软件」手动填写。设置默认选中状态，如需上传安装包请等待上传完成，再点击「发布清单」。客户端下次同步时生效。
 
@@ -153,6 +153,8 @@ Windows x64 需要 Rust stable、Node.js 18+ 和可用的 Rust 链接器。可�
 
 运行 `check-env.cmd` 可检查 Node.js、Cargo、Python 和 tar，并在临时目录编译运行一个 Rust 小程序，验证链接器。Python 仅用于 WinGet 搜索，tar 用于部署打包。静默安装测试用 Rust 编译[模拟安装包](tests/fixture.rs)，记录调用参数并在临时目录验证目标路径。
 
+要同步软件清单和更新，复制 [client.example.json](client.example.json) 为仓库根目录的 `client.local.json`，将 `NEWPC_SERVER` 改为你维护的 HTTPS 服务根地址，按需设置 `NEWPC_PUBLISHER`。同名环境变量优先。配置仅在编译时读取，服务地址与发布者会写入 EXE。不要在这些字段中存放密码、令牌或带签名的链接。未设置地址的本地构建仍能管理开发环境。
+
 ```powershell
 # 在仓库根目录运行
 .\check-env.cmd         # 检查本地开发环境
@@ -161,12 +163,14 @@ Windows x64 需要 Rust stable、Node.js 18+ 和可用的 Rust 链接器。可�
 node deploy/package.mjs # 生成 Debian 部署包，需要 tar
 ```
 
-本地启动后台时，先设置至少 16 位的环境变量 `ADMIN_PASSWORD`，然后运行 `node server/server.mjs`。打开[本地后台](http://127.0.0.1:8787/admin)，用户名为 `admin`。首次启动将[默认清单](server/apps.json)复制到 `data/`。WinGet 搜索需 Python 3.9+，Windows 使用 `python`，Linux 使用 `python3`。正式启动器始终连接线上地址。
+本地启动后台时，先设置至少 16 位的环境变量 `ADMIN_PASSWORD`，然后运行 `node server/server.mjs`。用户名、端口和监听地址可通过 `ADMIN_USER`、`PORT`、`NEWPC_BIND` 设定，默认值见 [server/defaults.json](server/defaults.json)。首次启动将[默认清单](server/apps.json)复制到数据目录。WinGet 搜索需 Python 3.9+，Windows 使用 `python`，Linux 使用 `python3`。
 
 ## 自动发布
 
-推送到 `main` 时，只有启动器、Rust 依赖、工具链或构建脚本变更才触发 Windows 编译。也可在 [Actions](https://github.com/REPOSITORY_OWNER/newpc/actions/workflows/release.yml) 手动发布。测试通过后会发布 [NewPC.exe](https://github.com/REPOSITORY_OWNER/newpc/releases/latest/download/NewPC.exe)、[NewPC.zip](https://github.com/REPOSITORY_OWNER/newpc/releases/latest/download/NewPC.zip) 和 [SHA256SUMS.txt](https://github.com/REPOSITORY_OWNER/newpc/releases/latest/download/SHA256SUMS.txt)。可用 `Get-FileHash .\NewPC.exe` 核对同一版本的校验值。
+**发布前请核对仓库 About 中的 Website。** 官方工作流从 GitHub 事件中的仓库 Website 读取软件清单与更新的 HTTPS 根地址，使用仓库所有者作为发布者。该地址必须是自己控制的 NewPC 服务入口，末尾可带路径前缀。不要填写普通介绍页、外部站点或带凭据的网址。未配置时，正式构建会停止。修改 Website 只影响后续构建，已发布的程序仍使用编译时的地址。
 
-管理页面、服务端和部署脚本改动单独运行 Linux 测试，不自动部署。仅修改文档会跳过两个工作流。
+推送到 `main` 时，只有启动器、Rust 依赖、工具链或构建脚本变更才触发 Windows 编译。也可在 Actions 中手动运行 [Windows 发布工作流](.github/workflows/release.yml)。测试通过后发布 `NewPC.exe`、`NewPC.zip` 和 `SHA256SUMS.txt`。可用 `Get-FileHash .\NewPC.exe` 核对校验值。管理页面、服务端和部署脚本改动单独运行 Linux 测试，不自动部署。
 
-GitHub 下载需要有私有仓库访问权限。服务器 上的启动器单独部署，版本可能与 GitHub 不同。
+## 配置与隐私
+
+服务端部署文件、环境文件、个人凭据和实际数据目录应留在本机或服务器。仓库只提供示例配置。提交前运行 `git diff --cached` 检查待提交内容，勿将生产日志、备份和访问凭据加入仓库。

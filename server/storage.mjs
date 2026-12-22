@@ -4,9 +4,10 @@ import {pipeline} from 'node:stream/promises';
 import {Transform} from 'node:stream';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {config} from './config.mjs';
 
 const root=fileURLToPath(new URL('.',import.meta.url));
-const dir=resolve(process.env.DATA_DIR || resolve(root,'../data'));
+const dir=config.dataDir;
 const catalog=resolve(dir,'apps.json');
 mkdirSync(resolve(dir,'files'),{recursive:true});
 if(!existsSync(catalog)) writeFileSync(catalog,readFileSync(resolve(root,'apps.json'),'utf8').replace(/^\uFEFF/,''));

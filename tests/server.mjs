@@ -9,9 +9,10 @@ const dir=mkdtempSync(join(tmpdir(),'newpc-'));
 const packaged=process.argv.includes('--package');
 if(packaged) execFileSync('tar',['-xzf','NewPC-server.tar.gz','-C',dir]);
 const password=randomUUID();
+const user='fixture-maintainer';
 const child=spawn(process.execPath,['server/server.mjs'],{
   cwd:packaged?dir:process.cwd(),
-  env:{...process.env,NEWPC_RELEASE_FILE:join(dir,'mirror.json'),NEWPC_RELEASE_TOKEN:'',ADMIN_PASSWORD:password,ADMIN_SCRYPT:'',PORT:18987,DATA_DIR:join(dir,'data')},
+  env:{...process.env,NEWPC_BIND:'127.0.0.1',NEWPC_RELEASE_REPO:'',NEWPC_RELEASE_FILE:join(dir,'mirror.json'),NEWPC_RELEASE_TOKEN:'',ADMIN_USER:user,ADMIN_PASSWORD:password,ADMIN_SCRYPT:'',PORT:18987,DATA_DIR:join(dir,'data')},
   stdio:'inherit'
 });
 const get=(p,opts)=>fetch('http://127.0.0.1:18987/'+p,opts);
@@ -22,7 +23,8 @@ try {
     try{r=await get('apps.json');}catch{}
   }
   assert.equal((await get('admin')).status,401);
-  const headers={Authorization:'Basic '+Buffer.from('admin:'+password).toString('base64'),'X-NewPC':'1','If-Match':r.headers.get('etag')};
+  const headers={Authorization:'Basic '+Buffer.from(user+':'+password).toString('base64'),'X-NewPC':'1','If-Match':r.headers.get('etag')};
+  assert.equal((await get('admin',{headers:{Authorization:'Basic '+Buffer.from('admin:'+password).toString('base64')}})).status,401);
   const post=(p,body)=>get('admin/'+p,{method:'POST',body,headers});
   assert.equal((await get('admin',{headers})).status,200);
   const script=await get('admin.js',{headers});

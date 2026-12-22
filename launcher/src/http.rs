@@ -29,6 +29,9 @@ pub fn get(
     limit: u64,
     mut consume: impl FnMut(&[u8]) -> Result<()>,
 ) -> Result<()> {
+    if base.is_empty() {
+        return Err("此构建未配置软件清单和更新服务。请在编译时设置 NEWPC_SERVER。".into());
+    }
     let (scheme, rest) = base.split_once("://").ok_or("服务器地址无效")?;
     let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
     let tls = scheme == "https";

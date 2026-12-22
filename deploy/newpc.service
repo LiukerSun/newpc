@@ -4,11 +4,14 @@ After=network.target
 
 [Service]
 DynamicUser=yes
-StateDirectory=newpc
-WorkingDirectory=/opt/newpc
-Environment=DATA_DIR=/var/lib/newpc
-EnvironmentFile=/etc/newpc.env
-ExecStart=/usr/bin/node /opt/newpc/server/server.mjs
+StateDirectory={{STATE}}
+WorkingDirectory={{APP}}
+Environment=DATA_DIR=/var/lib/{{STATE}}
+Environment=PORT={{PORT}}
+Environment=NEWPC_BIND={{BIND}}
+Environment=ADMIN_USER={{USER}}
+EnvironmentFile={{ENV_FILE}}
+ExecStart=/usr/bin/node {{APP}}/server/server.mjs
 Restart=on-failure
 NoNewPrivileges=yes
 ProtectSystem=strict

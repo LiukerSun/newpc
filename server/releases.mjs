@@ -2,7 +2,6 @@ import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync,renameSync} from 'node:fs';
 import {join} from 'node:path';
 
-const repo='https://api.github.com/repos/REPOSITORY_OWNER/newpc/releases';
 const max=16*1024*1024;
 export function verify({tag,digest,size},bytes){
   if(!/^v\d+\.\d+\.\d+-build\.\d+\.\d+$/.test(tag) ||
@@ -12,7 +11,11 @@ export function verify({tag,digest,size},bytes){
   return {tag,digest,size,bytes};
 }
 
-export function releases(dir,token,request=fetch){
+export function releases(dir,repository,token,request=fetch){
+  // The configured value is a repository name only. The authenticated
+  // request always starts at GitHub, never a configurable HTTP host.
+  const repo='https://api.github.com/repos/'+repository+'/releases';
+  if(token&&!repository)console.warn('Set NEWPC_RELEASE_REPO to enable release refresh');
   const file=join(dir,'launcher-cache.json');
   let current,pending,next=0;
   if(token){
@@ -50,7 +53,7 @@ export function releases(dir,token,request=fetch){
     current=checked;
   }
   return async ()=>{
-    if(token && Date.now()>=next){
+    if(token && repository && Date.now()>=next){
       pending??=refresh().catch(()=>console.warn('NewPC release refresh failed, using fallback'))
         .finally(()=>{next=Date.now()+60000; pending=null;});
       await pending;

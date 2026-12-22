@@ -137,7 +137,7 @@ impl Layout {
         for (name, value) in [
             ("UninstallString", self.uninstall_cmd()),
             ("DisplayName", "NewPC".into()),
-            ("Publisher", "NewPC".into()),
+            ("Publisher", env!("NEWPC_COMPILED_PUBLISHER").into()),
             (
                 "InstallLocation",
                 self.exe.parent().unwrap().display().to_string(),

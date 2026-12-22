@@ -1,77 +1,61 @@
-# Debian 部署
+# 部署 NewPC 软件服务
 
 [返回项目首页](../README.md)
 
-启动器固定访问 `https://downloads.example.invalid/newpc/`。Web 服务只监听本机，HTTPS 和路径前缀由反向代理处理。GitHub Releases 发布 Windows 客户端，服务端部署包在本地生成。
+客户端在编译时确定 HTTPS 服务根地址。服务器只监听回环地址，反向代理在对应域名和路径下提供 HTTPS。以下以 Debian、systemd 和 Node.js 20+ 为例。
 
-## 打包
+## 构建和配置
 
-先在 Windows 仓库根目录运行以下命令。
+在 Windows 仓库根目录配置 `client.local.json`，运行 `.\test.cmd` 和 `node deploy/package.mjs`。生成的 `NewPC-server.tar.gz` 包含 Windows 程序、服务端代码、后台页面、默认软件清单和模板。打包采用文件白名单，不包含本机配置、密码、令牌和运行数据。
 
-```powershell
-.\test.cmd
-node deploy/package.mjs
-```
+复制 [site.example.json](site.example.json) 为 `site.local.json`，在部署机上保存。不要将生产配置提交到 Git。站点配置文件只允许以下字段。
 
-将 `NewPC-server.tar.gz` 传到服务器。包内包含启动器、后端、网页后台、默认清单和部署配置。打包脚本按文件清单收集内容，排除用户数据和环境变量文件。
-
-另一个产物 `deploy.sh` 是面向全新主机的自解压脚本。它要求由 systemd 管理的原生 Nginx 或 OpenResty，使用 `newpc-example` 和端口 `18888`。已有服务、托管面板 容器、多个同名站点块请使用下面的手动步骤。
+| 字段 | 用途 |
+| --- | --- |
+| `site` | 必填的 HTTPS 站点域名，不带协议和路径 |
+| `prefix` | 软件服务的路径前缀。与域名共同组成客户端的服务根地址 |
+| `service` | systemd 服务名，不含 .service |
+| `appDir` | 程序目录，位于 /opt 或 /srv 下 |
+| `envFile` | 位于 /etc 下的环境文件，后缀 .env |
+| `state` | systemd StateDirectory 名称，数据保存在 /var/lib 下对应子目录 |
+| `port`、`bind` | 监听端口和回环地址。模板根据设置生成代理目标 |
+| `adminUser` | 后台用户名，可用英文字母、数字、点、短横线和下划线 |
 
 ## 新装服务
 
-以下示例使用 `newpc.service` 和 `127.0.0.1:8787`。先确认服务名、目录和端口未被占用。以 root 身份在部署包所在目录执行。
+已有站点配置或服务时，请直接阅读下方升级步骤。仅全新安装并且宿主机已有原生 Nginx 或 OpenResty 站点时，可以将生成的 `deploy.sh` 上传至服务器，以 root 执行 `bash deploy.sh site.local.json`。脚本要求精确匹配一个 server_name，遇到已占用的目录、端口或路由会停止。它会生成随机初始密码，写入受限的环境文件。只在可信终端读取该文件。
+
+手动安装时在空目录解压部署包，执行以下命令。输出目录应当为空，模板文件不能直接安装。
 
 ```sh
-apt update
-apt install -y nodejs openssl curl python3 ca-certificates
-node -v  # 至少 18
-mkdir -p /opt/newpc
-tar --no-same-permissions -xzf NewPC-server.tar.gz -C /opt/newpc
-install -m 644 /opt/newpc/newpc.service /etc/systemd/system/newpc.service
-(umask 077; test -e /etc/newpc.env || printf 'ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 24)" > /etc/newpc.env)
-systemctl daemon-reload
-systemctl enable --now newpc
-curl -fsS http://127.0.0.1:8787/apps.json
+node render.mjs /path/to/site.local.json rendered
 ```
 
-在可信终端读取 `/etc/newpc.env` 中的初始密码。后台用户名为 `admin`。修改环境文件后重启服务。
+1. 将服务程序放入配置的 `appDir`，保留 `NewPC.exe` 和 `server/` 的相对位置。用 root 安装渲染后的服务单元到 systemd 系统单元目录。
+2. 在服务器的 `envFile` 路径创建仅 root 可读写的文件，权限设为 600。选择表中的一种后台认证方式。请勿在有日志记录的命令行中输入密码。
+3. 将生成的 `location.conf` 合入对应 HTTPS 站点，或使用生成的 `Caddyfile`。保留转发目标的尾部斜杠，确保代理去掉路径前缀。使用容器代理时请单独核对回环地址的可达性。
+4. 运行 `systemctl daemon-reload`，启用并启动配置的服务。验证代理配置后平滑重载。访问服务根地址，确认 `apps-v2.json` 返回清单、未登录访问 `admin` 返回 401、`NewPC.exe` 与待发布文件的 SHA256 一致。
+
+## 服务环境
 
 | 环境变量 | 用途 |
 | --- | --- |
-| `PORT` | 监听端口，默认 8787 |
-| `DATA_DIR` | 存放清单和安装包。示例服务使用 `/var/lib/newpc` |
-| `ADMIN_PASSWORD` | 至少 16 位的后台密码 |
-| `ADMIN_SCRYPT` | 已有的 scrypt 配置，格式为 32 位十六进制盐值、冒号、64 位十六进制摘要。设置后优先使用 |
+| `ADMIN_USER` | 登录用户名，默认值见 [defaults.json](../server/defaults.json) |
+| `ADMIN_PASSWORD` | 通过受限环境文件提供至少 16 位的随机密码 |
+| `ADMIN_SCRYPT` | 可替代明文密码，32 位十六进制盐值加冒号和 64 位十六进制摘要，设置后优先使用 |
+| `NEWPC_BIND`、`PORT`、`DATA_DIR` | 监听地址、端口和清单数据目录。变更时须与代理和 systemd 权限匹配 |
+| `NEWPC_RELEASE_FILE` | 本地已校验的正式版缓存，优先于在线查询 |
+| `NEWPC_RELEASE_REPO` | GitHub 仓库，格式为 owner/repo。在线查询或定时同步时设置 |
+| `NEWPC_RELEASE_TOKEN` | 可选，仅在线查询模式需要。使用限定目标仓库、只读 Contents 权限的令牌 |
 
-## 配置反向代理
-
-备份站点配置。将 [newpc.location.conf](newpc.location.conf) 合入域名对应的 HTTPS server 块，或使用 [Caddy 示例](Caddyfile.example)。确保 `/newpc/` 前缀在转发时被移除，保留 Nginx 的 `proxy_pass` 尾部斜杠。代理在容器内时，需要能访问宿主机回环地址。不要把服务端口直接暴露到公网。
-
-检查代理配置并平滑重载。验证清单、后台登录和下载入口。
-
-```sh
-curl -fsS https://downloads.example.invalid/newpc/apps.json
-curl -sS -o /dev/null -w '%{http_code}\n' https://downloads.example.invalid/newpc/admin  # 未登录应返回 401
-curl -fsS https://downloads.example.invalid/newpc/NewPC.exe | sha256sum
-```
+首次搜索会通过 Python 3 从微软获取 WinGet 索引并写入数据目录。首次启动会将默认清单复制到数据目录。清单和文件下载可公开访问，禁止上传凭据、私有配置或无权分发的软件。
 
 ## 升级已有部署
 
-1. 用 `systemctl cat` 确认实际服务名、启动路径和环境文件。请沿用现有服务设置。
-2. 备份服务文件、程序目录和数据目录。解压到暂存目录，核对文件后再更新程序目录。旧版根目录的 `server.mjs` 已移到 `server/server.mjs`，请同步更新 systemd 的 `ExecStart`。保留根目录的 `NewPC.exe` 下载路径。
-3. 执行 `systemctl daemon-reload`，重启实际服务并完成上述验证。如有异常，恢复备份的程序目录和服务文件，再重载并重启。
-4. 只更新启动器时，替换程序目录中的 `NewPC.exe` 即可。用部署前后的 SHA256 确认文件一致。
+先备份当前程序、服务单元、环境文件、代理配置及数据目录。保留现有用户名、凭据、目录、端口和站点路由。不要重跑首次部署脚本。按需在服务和定时任务中分别设置 `NEWPC_RELEASE_REPO`，再将已测试的服务代码从暂存目录更新到原位置。运行服务前确认新增的 `server/config.mjs` 和 `server/defaults.json` 随包存在。需要重载服务单元时再运行 `systemctl daemon-reload`。验证服务与下载文件，异常时切回备份并重新启动原服务。
 
-## 数据维护
+## 自动同步 Release
 
-后台首次搜索会用 Python 3 从微软下载 WinGet 索引，缓存到数据目录的 `winget.json`。超过 24 小时后首次查询会触发后台更新。更新失败时继续使用上次缓存，5 分钟后可重试。若首次下载失败，请检查服务器能否访问 `https://cdn.winget.microsoft.com/cache/source.msix` 及服务日志。手动添加软件不依赖索引。
-
-首次启动时，服务将 `server/apps.json` 复制为数据目录中的 `apps.json`。之后通过后台发布清单。替换或移除软件不会自动删除旧文件。清理 `files/` 前先备份，并确认旧文件已无清单引用和进行中的下载。
-## 自动同步 GitHub Release
-
-升级现有站点时先备份。更新服务端文件（含 `server/releases.mjs`）和随包的 `NewPC.exe`，保留原数据目录。已有服务请勿重跑首次部署脚本。
-
-1. 使用 Node.js 20+。为私有仓库 REPOSITORY_OWNER/newpc 创建只读 Contents 的细粒度令牌，仅在服务的 EnvironmentFile 中设置 `NEWPC_RELEASE_TOKEN`。首次部署脚本使用 `/etc/newpc-example.env`，标准模板使用 `/etc/newpc.env`。限制文件权限为 600，重启对应服务。不要把令牌写进客户端、仓库或网页。
-2. 首页按钮改为 `href="/newpc/NewPC.exe" download="NewPC.exe"`。按代理模板将旧路径 `/NewPCSetup.exe` 转发到新版，若已有同名规则请替换。检查配置后重载代理。
-3. 请求 `/newpc/release.json` 和 `/newpc/NewPC.exe`，核对 tag 及 SHA256。首次请求及距上次检查超过 60 秒的请求会查询 GitHub 最新正式版。下载通过校验后才替换缓存。失败时沿用已校验缓存，没有缓存则提供随包文件。未配置令牌时只提供随包文件，版本查询返回 503。
-4. 3.5.0 起，图形启动器启动时检查版本和构建号，用户同意后用浏览器下载，需手动运行。旧启动器需先从网站更新一次。静默模式不检查。
+- 在线模式使用 `NEWPC_RELEASE_REPO` 和 `NEWPC_RELEASE_TOKEN`。每次请求最多每 60 秒查询一次 GitHub。失败时保留已校验的缓存。
+- 文件模式可通过独立定时任务执行 `python3 sync-release.py CACHE_FILE [SITE_DIRECTORY]`。运行账户须能使用 GitHub CLI 读取发布文件，任务环境单独设置 `NEWPC_RELEASE_REPO` 或 `GH_REPO`。缓存和站点目录只允许受信任的发布用户写入。服务用 `NEWPC_RELEASE_FILE` 读取同一缓存。可选的站点目录用于同步首页构建号、校验值和安装程序。
+- 两种方式均检查正式版标签、文件大小、程序头和 SHA256。没有可用缓存时，下载路径提供随包程序，版本查询返回 503。发布客户端不会自动替换服务器代码。

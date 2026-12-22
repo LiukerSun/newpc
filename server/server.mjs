@@ -1,4 +1,5 @@
 import {releases,verify} from './releases.mjs';
+import {config} from './config.mjs';
 import http from 'node:http';
 import {createReadStream,readFileSync,existsSync,statSync} from 'node:fs';
 import {pipeline} from 'node:stream/promises';
@@ -9,11 +10,11 @@ import {searchWinGet} from './winget.mjs';
 import {dir,catalog,validFile,max,check,upload,etag,publish} from './storage.mjs';
 
 const root=fileURLToPath(new URL('.',import.meta.url));
-const refresh=releases(dir,process.env.NEWPC_RELEASE_TOKEN);
+const refresh=releases(dir,config.repo,process.env.NEWPC_RELEASE_TOKEN);
 async function latest(){
-  if(process.env.NEWPC_RELEASE_FILE){
+  if(config.releaseFile){
     try{
-      const saved=JSON.parse(readFileSync(process.env.NEWPC_RELEASE_FILE,'utf8'));
+      const saved=JSON.parse(readFileSync(config.releaseFile,'utf8'));
       return verify(saved,Buffer.from(saved.bytes,'base64'));
     }catch{ /* Use the regular release source if the local mirror is unavailable. */ }
   }
@@ -74,7 +75,7 @@ const server=http.createServer(async(req,res)=>{
         const local=resolve(root,'../NewPC.exe');
         check(release || existsSync(local),'Launcher unavailable',503);
         res.setHeader('Content-Type','application/octet-stream');
-        res.setHeader('Content-Disposition','attachment; filename="NewPC.exe"');
+        res.setHeader('Content-Disposition','attachment; filename="'+path.slice(1)+'"');
         return res.end(release?.bytes ?? readFileSync(local));
       }
     }
@@ -109,4 +110,4 @@ const server=http.createServer(async(req,res)=>{
   }
 });
 server.requestTimeout=3600000;
-server.listen(Number(process.env.PORT||8787),'127.0.0.1');
+server.listen(config.port,config.host);

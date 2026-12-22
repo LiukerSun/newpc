@@ -9,7 +9,10 @@ import subprocess
 import sys
 import tempfile
 
-repo = "repos/REPOSITORY_OWNER/newpc/releases"
+repository = os.environ.get("NEWPC_RELEASE_REPO") or os.environ.get("GH_REPO", "")
+if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*", repository):
+    sys.exit("Set NEWPC_RELEASE_REPO to owner/repo")
+repo = f"repos/{repository}/releases"
 target = Path(sys.argv[1])
 
 

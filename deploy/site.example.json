@@ -1,0 +1,11 @@
+{
+  "site": "downloads.example.org",
+  "prefix": "/tools",
+  "service": "catalog",
+  "bind": "127.0.0.1",
+  "port": 8877,
+  "adminUser": "maintainer",
+  "appDir": "/opt/catalog",
+  "envFile": "/etc/catalog.env",
+  "state": "catalog"
+}

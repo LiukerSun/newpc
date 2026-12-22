@@ -20,7 +20,8 @@ use catalog::{catalog, App};
 use install::{install, plan};
 use std::{env, fs, io::Write, path::PathBuf};
 type Result<T> = std::result::Result<T, String>;
-const SERVER: &str = "https://downloads.example.invalid/newpc";
+// Trust the endpoint selected by the publisher, never a file next to a downloaded EXE.
+const SERVER: &str = env!("NEWPC_COMPILED_SERVER");
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
