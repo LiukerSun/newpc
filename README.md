@@ -171,6 +171,10 @@ node deploy/package.mjs # 生成 Debian 部署包，需要 tar
 
 推送到 `main` 时，只有启动器、Rust 依赖、工具链或构建脚本变更才触发 Windows 编译。也可在 Actions 中手动运行 [Windows 发布工作流](.github/workflows/release.yml)。管理页面、服务端和部署脚本改动单独运行 Linux 测试，不自动部署。
 
+工作流从 [launcher/Cargo.toml](launcher/Cargo.toml) 读取版本号。首次发布或代码中的版本高于已发布的最高正式版时，直接使用代码版本。否则，每次触发发布的推送将最高正式版的补丁号加一。例如，代码仍为 `3.11.0` 时，接下来两次成功发布依次为 `3.11.1`、`3.11.2`。若将代码版本改成 `3.12.0`，下次就发布 `3.12.0`。草稿和预发布版不参与计算。
+
+手动运行工作流或重跑已发布的构建不会额外增加补丁号。标签仍使用 `v3.11.1-build.17.1` 这样的格式，末尾两项为工作流运行编号和尝试次数。工作流只在临时构建目录里同步 `launcher/Cargo.toml` 和 `Cargo.lock` 的项目版本，不向分支回写提交。本地直接编译时使用代码中的版本。
+
 测试通过后，工作流会将安装程序 `NewPCSetup.exe`、便携程序 `NewPC.exe`、含使用说明的 `NewPC.zip` 和校验清单 `SHA256SUMS.txt` 一起上传到 GitHub Release。清单包含三个下载文件的 SHA256。可用 `Get-FileHash .\NewPCSetup.exe -Algorithm SHA256` 核对安装程序。
 
 ## 配置与隐私

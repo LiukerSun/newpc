@@ -29,13 +29,27 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build and test Windows x64
+      - name: Set up Windows toolchain
         shell: pwsh
         run: |
           rustup default stable-x86_64-pc-windows-msvc
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           rustc -Vv
           node --version
+
+      - name: Select the NewPC release version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tags = gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ($tags -join "`n") | node .github/scripts/prepare-release.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Build and test Windows x64
+        shell: pwsh
+        run: |
           .\test.cmd
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
@@ -48,8 +62,17 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Package launcher and checksums
+        id: package
         shell: pwsh
         run: |
+          $package = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $version = ($package.packages | Where-Object name -eq 'newpc').version
+          $tag = "v$version-build.$env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT"
+          $reported = .\NewPC.exe --version | Out-String
+          if ($LASTEXITCODE -or !$reported.StartsWith("NewPC $tag ")) { throw "Launcher version does not match $tag" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
           Compress-Archive -LiteralPath NewPC.exe,README.md -DestinationPath NewPC.zip
           Get-FileHash -LiteralPath NewPC.exe,NewPCSetup.exe,NewPC.zip -Algorithm SHA256 -ErrorAction Stop | ForEach-Object {
             '{0}  {1}' -f $_.Hash.ToLowerInvariant(), (Split-Path $_.Path -Leaf)
@@ -60,6 +83,8 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          NEWPC_VERSION: ${{ steps.package.outputs.version }}
+          NEWPC_TAG: ${{ steps.package.outputs.tag }}
         run: |
           $head = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -74,9 +99,6 @@ jobs:
               exit 0
             }
           }
-          $package = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
-          $version = $package.packages[0].version
-          $tag = "v$version-build.$env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT"
           $notes = "Windows x64 · Download NewPCSetup.exe to install, NewPC.exe to run directly, or NewPC.zip for the portable app with the README. SHA256SUMS.txt covers all three downloads."
-          gh release create $tag NewPC.exe NewPCSetup.exe NewPC.zip SHA256SUMS.txt --target $env:GITHUB_SHA --latest --title "NewPC $version · Windows x64 · Build $env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT" --notes $notes
+          gh release create $env:NEWPC_TAG NewPC.exe NewPCSetup.exe NewPC.zip SHA256SUMS.txt --target $env:GITHUB_SHA --latest --title "NewPC $env:NEWPC_VERSION · Windows x64 · Build $env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT" --notes $notes
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
