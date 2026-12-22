@@ -61,38 +61,54 @@ impl Layout {
         }
     }
     fn shortcut(&self, remove: bool) -> Result<()> {
-        let status = powershell(
-            r#"
-            $ErrorActionPreference = 'Stop'
-            $shell = New-Object -ComObject WScript.Shell
-            $exists = Test-Path -LiteralPath $env:NEWPC_LINK
-            $link = $shell.CreateShortcut($env:NEWPC_LINK)
-            if ($exists -and ($link.TargetPath -ne $env:NEWPC_APP -or $link.Arguments)) {
-                if ($env:NEWPC_LINK_ACTION -eq 'remove') { exit 0 }
-                exit 2
-            }
-            if ($env:NEWPC_LINK_ACTION -eq 'remove') {
-                if ($exists) { [IO.File]::Delete($env:NEWPC_LINK) }
-            } elseif (-not $exists) {
-                $link.TargetPath = $env:NEWPC_APP
-                $link.WorkingDirectory = [IO.Path]::GetDirectoryName($env:NEWPC_APP)
-                $link.Description = 'NewPC'
-                $link.Save()
-            }
-        "#,
-        )?
-        .env("NEWPC_APP", &self.exe)
-        .env("NEWPC_LINK", &self.shortcut)
-        .env(
-            "NEWPC_LINK_ACTION",
-            if remove { "remove" } else { "create" },
-        )
-        .status()
-        .map_err(err)?;
-        match status.code() {
-            Some(0) => Ok(()),
-            Some(2) => Err("开始菜单已有其他同名快捷方式，已取消安装。".into()),
-            _ => Err("无法更新开始菜单快捷方式，请检查 Windows 脚本组件。".into()),
+        use windows::{
+            core::{Interface, HSTRING},
+            Win32::{
+                System::Com::*,
+                UI::Shell::{IShellLinkW, ShellLink, SLGP_RAWPATH},
+            },
+        };
+
+        let exists = self.shortcut.try_exists().map_err(err)?;
+        if remove && !exists {
+            return Ok(());
+        }
+        // WScript.Shell may reject a target outside the Windows ANSI code page.
+        // Use the wide shell interface for both the shortcut and its target.
+        let path = HSTRING::from(self.shortcut.as_os_str());
+        let app = HSTRING::from(self.exe.as_os_str());
+        let owned = unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED)
+                .ok()
+                .map_err(|e| e.to_string())?;
+            let result = (|| -> windows::core::Result<bool> {
+                let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+                let file: IPersistFile = link.cast()?;
+                if exists {
+                    file.Load(&path, STGM_READ)?;
+                    let mut target = vec![0; 32768];
+                    let mut arguments = vec![0; 32768];
+                    link.GetPath(&mut target, null_mut(), SLGP_RAWPATH.0 as u32)?;
+                    link.GetArguments(&mut arguments)?;
+                    let len = target.iter().position(|&u| u == 0).unwrap_or(target.len());
+                    return Ok(arguments[0] == 0
+                        && String::from_utf16_lossy(&target[..len])
+                            .eq_ignore_ascii_case(&self.exe.to_string_lossy()));
+                }
+                link.SetPath(&app)?;
+                link.SetWorkingDirectory(&HSTRING::from(self.exe.parent().unwrap().as_os_str()))?;
+                link.SetDescription(windows::core::w!("NewPC"))?;
+                file.Save(&path, true)?;
+                Ok(true)
+            })();
+            // Release both interfaces on this worker before leaving the apartment.
+            CoUninitialize();
+            result.map_err(|e| format!("无法更新开始菜单快捷方式，{e}"))?
+        };
+        match (remove, owned) {
+            (true, true) => fs::remove_file(&self.shortcut).map_err(err),
+            (false, false) => Err("开始菜单已有其他同名快捷方式，已取消安装。".into()),
+            _ => Ok(()),
         }
     }
     fn register(&self) -> Result<()> {
@@ -314,7 +330,7 @@ mod tests {
         fs::create_dir(&dir).unwrap();
         let layout = Layout {
             exe: dir.join(r"带 空格\NewPC.exe"),
-            shortcut: dir.join("NewPC.lnk"),
+            shortcut: dir.join("NewPC 快捷方式 Ω.lnk"),
             key: format!(r"Software\{name}"),
         };
         assert!(!layout.owned().unwrap());
