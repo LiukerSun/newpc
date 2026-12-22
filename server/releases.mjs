@@ -4,7 +4,7 @@ import {join} from 'node:path';
 
 const repo='https://api.github.com/repos/REPOSITORY_OWNER/newpc/releases';
 const max=16*1024*1024;
-function verify({tag,digest,size},bytes){
+export function verify({tag,digest,size},bytes){
   if(!/^v\d+\.\d+\.\d+-build\.\d+\.\d+$/.test(tag) ||
      bytes.length!==size || size>max || bytes.toString('ascii',0,2)!=='MZ' ||
      'sha256:'+createHash('sha256').update(bytes).digest('hex')!==digest)

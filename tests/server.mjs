@@ -11,7 +11,7 @@ if(packaged) execFileSync('tar',['-xzf','NewPC-server.tar.gz','-C',dir]);
 const password=randomUUID();
 const child=spawn(process.execPath,['server/server.mjs'],{
   cwd:packaged?dir:process.cwd(),
-  env:{...process.env,ADMIN_PASSWORD:password,ADMIN_SCRYPT:'',PORT:18987,DATA_DIR:join(dir,'data')},
+  env:{...process.env,NEWPC_RELEASE_FILE:join(dir,'mirror.json'),NEWPC_RELEASE_TOKEN:'',ADMIN_PASSWORD:password,ADMIN_SCRYPT:'',PORT:18987,DATA_DIR:join(dir,'data')},
   stdio:'inherit'
 });
 const get=(p,opts)=>fetch('http://127.0.0.1:18987/'+p,opts);
@@ -62,6 +62,18 @@ try {
   assert.equal((await (await get('apps.json')).json()).length,7);
   assert.equal((await (await get('apps-v2.json')).json()).at(-1).file,msix.file);
   assert.equal(await (await get('files/'+msix.file)).text(),data);
+  const bytes=Buffer.from('MZ-new-mirror');
+  const tag='v3.6.0-build.9.1';
+  const mirror={tag,size:bytes.length,bytes:bytes.toString('base64'),
+    digest:'sha256:'+createHash('sha256').update(bytes).digest('hex')};
+  writeFileSync(join(dir,'mirror.json'),JSON.stringify(mirror));
+  assert.equal((await (await get('release.json')).json()).tag,tag);
+  for(const name of ['NewPC.exe','NewPCSetup.exe']){
+    assert.deepEqual(Buffer.from(await (await get(name)).arrayBuffer()),bytes);
+  }
+  mirror.bytes=Buffer.from('MZ-bad-mirror').toString('base64');
+  writeFileSync(join(dir,'mirror.json'),JSON.stringify(mirror));
+  assert.equal((await get('release.json')).status,503);
   console.log('Server tests passed');
 } finally {
   if(child.exitCode===null){child.kill();await once(child,'exit');}

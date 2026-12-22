@@ -1,4 +1,4 @@
-import {releases} from './releases.mjs';
+import {releases,verify} from './releases.mjs';
 import http from 'node:http';
 import {createReadStream,readFileSync,existsSync,statSync} from 'node:fs';
 import {pipeline} from 'node:stream/promises';
@@ -9,7 +9,16 @@ import {searchWinGet} from './winget.mjs';
 import {dir,catalog,validFile,max,check,upload,etag,publish} from './storage.mjs';
 
 const root=fileURLToPath(new URL('.',import.meta.url));
-const latest=releases(dir,process.env.NEWPC_RELEASE_TOKEN);
+const refresh=releases(dir,process.env.NEWPC_RELEASE_TOKEN);
+async function latest(){
+  if(process.env.NEWPC_RELEASE_FILE){
+    try{
+      const saved=JSON.parse(readFileSync(process.env.NEWPC_RELEASE_FILE,'utf8'));
+      return verify(saved,Buffer.from(saved.bytes,'base64'));
+    }catch{ /* Use the regular release source if the local mirror is unavailable. */ }
+  }
+  return refresh();
+}
 const server=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Cache-Control','no-store');
