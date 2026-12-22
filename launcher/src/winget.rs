@@ -1,4 +1,4 @@
-use crate::{err, Result};
+use crate::{err, App, Result};
 use std::{
     env,
     os::windows::process::CommandExt,
@@ -17,6 +17,32 @@ fn binary() -> Result<PathBuf> {
 
 pub(crate) fn available() -> bool {
     binary().is_ok_and(|file| file.is_file())
+}
+
+pub(crate) fn versions(id: &str) -> Result<Vec<String>> {
+    let output = Command::new(binary()?)
+        .args([
+            "show",
+            "--id",
+            id,
+            "--exact",
+            "--versions",
+            "--source",
+            "winget",
+            "--disable-interactivity",
+        ])
+        .creation_flags(0x08000000)
+        .output()
+        .map_err(err)?;
+    if !output.status.success() {
+        return Err(format!("无法读取 {id} 版本列表"));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|v| crate::versions::numeric(v))
+        .map(String::from)
+        .collect())
 }
 
 // Run only the bundled, fixed commands. Catalog values never enter PowerShell.
@@ -43,13 +69,15 @@ fn bootstrap() -> Result<()> {
             return match status.code() {
                 Some(0) if available() => Ok(()),
                 Some(10) => Err("系统不支持 WinGet 或版本过旧".into()),
-                Some(11) => Err("无法从官方 PowerShell Gallery 获取 WinGet 模块".into()),
-                Some(12) => Err("官方 WinGet 修复失败，请检查网络、权限及系统策略".into()),
-                Some(13) => Err("WinGet 应用执行别名不可用".into()),
+                Some(11) => Err("微软 App Installer 或依赖包下载失败。请检查 GitHub 连接或在 Microsoft Store 更新应用安装程序。".into()),
+                Some(12) => Err("Windows 未能部署 App Installer。请关闭正在使用它的窗口，或在 Microsoft Store 更新应用安装程序。".into()),
+                Some(13) => Err("请在 Windows 的「应用执行别名」中启用 winget.exe，然后重试。".into()),
+                Some(14) => Err("微软安装包的 SHA256 不匹配，已阻止安装。请检查网络后重试。".into()),
+                Some(15) => Err("无法解压 WinGet 依赖包，请检查临时目录和可用磁盘空间。".into()),
                 code => Err(format!("WinGet 补装失败，退出码 {code:?}")),
             };
         }
-        if start.elapsed() > Duration::from_secs(300) {
+        if start.elapsed() > Duration::from_secs(600) {
             let _ = child.kill();
             let _ = child.wait();
             return Err("WinGet 补装超时".into());
@@ -71,18 +99,18 @@ impl Batch {
     }
     pub(crate) fn prepare(&mut self, report: &mut impl FnMut(String)) -> Result<()> {
         self.ensure(available(), || {
-            report("正在为当前用户注册或安装 WinGet…".into());
+            report("正在准备 WinGet，首次下载微软组件可能需要几分钟…".into());
             bootstrap()
         })
     }
 }
-pub(crate) fn command(id: &str) -> Result<Command> {
+pub(crate) fn command(p: &App) -> Result<Command> {
     let mut c = Command::new(binary()?);
     c.args([
         "install",
         "--exact",
         "--id",
-        id,
+        &p.id,
         "--source",
         "winget",
         "--silent",
@@ -90,6 +118,13 @@ pub(crate) fn command(id: &str) -> Result<Command> {
         "--accept-package-agreements",
         "--disable-interactivity",
     ]);
+    if p.tool.is_some() {
+        if let Some(v) = &p.target {
+            c.args(["--version", v]);
+        } else {
+            c.arg("--no-upgrade");
+        }
+    }
     Ok(c)
 }
 

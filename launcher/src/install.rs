@@ -3,7 +3,7 @@ use crate::{
     err, installer,
     location::{self, Layout},
     msi::directory_property,
-    winget, App, Result,
+    official, winget, App, Result,
 };
 use std::{
     env,
@@ -13,7 +13,9 @@ use std::{
 };
 
 pub(crate) fn plan(p: &App) -> &'static str {
-    if p.file.is_empty() {
+    if let Some(source) = official::source(p) {
+        source
+    } else if p.file.is_empty() {
         "WinGet"
     } else if p.file.ends_with(".msix") {
         "MSIX"
@@ -29,12 +31,18 @@ pub(crate) fn powershell(script: &str) -> Result<Command> {
         PathBuf::from(env::var_os("SystemRoot").ok_or("未找到 Windows")?)
             .join(r"System32\WindowsPowerShell\v1.0\powershell.exe"),
     );
-    cmd.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script]);
+    cmd.args([
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        script,
+    ]);
     cmd.creation_flags(0x08000000);
     Ok(cmd)
 }
 
-fn msi(path: &Path) -> Result<Command> {
+pub(crate) fn msi(path: &Path) -> Result<Command> {
     let mut c = Command::new(
         PathBuf::from(env::var_os("SystemRoot").ok_or("未找到 Windows")?)
             .join(r"System32\msiexec.exe"),
@@ -50,10 +58,13 @@ pub(crate) fn install(
     layout: &Layout,
     mut report: impl FnMut(String),
 ) -> Result<String> {
+    if official::source(p).is_some() {
+        return official::install(p, &mut report);
+    }
     let mut dest = layout.destination(p)?;
     let (mut cmd, method) = if p.file.is_empty() {
         batch.prepare(&mut report)?;
-        let mut c = winget::command(&p.id)?;
+        let mut c = winget::command(p)?;
         if let Some(path) = dest {
             c.arg("--location").arg(path);
         }
@@ -71,7 +82,10 @@ pub(crate) fn install(
             }
             let result = output.map_err(err)?;
             if !result.status.success() {
-                return Err(format!("MSIX 安装失败：{}", String::from_utf8_lossy(&result.stderr).trim()));
+                return Err(format!(
+                    "MSIX 安装失败：{}",
+                    String::from_utf8_lossy(&result.stderr).trim()
+                ));
             }
             return Ok("MSIX 安装完成".into());
         } else if p.file.ends_with(".msi") {
@@ -149,10 +163,13 @@ mod tests {
     }
     #[test]
     fn args() {
-        assert!(winget::command("Git.Git")
-            .unwrap()
-            .get_args()
-            .any(|s| s == "--silent"));
+        assert!(winget::command(&App {
+            id: "Git.Git".into(),
+            ..Default::default()
+        })
+        .unwrap()
+        .get_args()
+        .any(|s| s == "--silent"));
         assert_eq!(Installer::Nsis.args(), ["/S"]);
         assert_eq!(Installer::SevenZip.args(), ["/S"]);
         assert_eq!(Installer::Chrome.args(), ["/silent", "/install"]);

@@ -2,7 +2,7 @@ use super::*;
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::System::Registry::*;
 
-fn value(key: HKEY, sub: &[u16], name: &str) -> String {
+pub(crate) fn value(key: HKEY, sub: &[u16], name: &str) -> String {
     let mut buf = [0u16; 1024];
     let mut size = (buf.len() * 2) as u32;
     let code = unsafe {
@@ -132,8 +132,12 @@ fn file_found(id: &str) -> bool {
         .any(|d| commands.iter().any(|exe| d.join(exe).is_file()))
 }
 pub fn scan(apps: &mut [App]) {
-    let entries = registry();
+    let mut entries = None;
     for p in apps {
+        if let Some(tool) = p.tool {
+            dev::detect(p, tool);
+            continue;
+        }
         if p.id.eq_ignore_ascii_case("OpenAI.ChatGPT") && p.file.ends_with(".msix") {
             p.installed = install::powershell(
                 "(Get-AppxPackage -Name OpenAI.Codex -ErrorAction Stop).Version",
@@ -147,6 +151,7 @@ pub fn scan(apps: &mut [App]) {
             continue;
         }
         p.installed = entries
+            .get_or_insert_with(registry)
             .iter()
             .find(|(name, _)| matches(p, name))
             .map(|(_, v)| format!("已安装 {v}").trim_end().to_string())

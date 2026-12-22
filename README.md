@@ -6,16 +6,42 @@
 
 ## 快速开始
 
-1. 双击 `NewPC.exe`。启动器自动连接 `https://downloads.example.invalid/newpc/`，无需配置地址。
-2. 查看「本机检测」列。默认只勾选后台推荐且本机未检测到的软件。用「选择未安装项」批量勾选，或在清单中用空格键切换当前行。手动勾选已安装项会显示「准备重装」。
-3. 核对来源和右下角的已选数量，点击「静默安装」。需要系统权限时，请以管理员身份运行。安装结束后会自动重新检测。
-4. 后台清单有变更时，点击「同步清单」即可。
+1. 双击 `NewPC.exe` 进入「开发环境」。点击卡片下方的「安装」可单独安装一项。点击卡片主体可多选，也可用「全选未安装」勾选缺少的环境。
+2. 要安装浏览器、编辑器等软件，请切换到「常用软件」。这里自动同步 `https://downloads.example.invalid/newpc/` 的清单，默认勾选后台推荐且未检测到的项目。手动勾选已安装的软件可重装。清单有变更时点击「同步清单」。
+3. 核对底部已选项目，点击「一键安装」，确认来源和目标后开始。两个页面独立勾选，每次只安装当前页的选项。Windows 可能要求管理员权限。
+4. 完成后自动复检。点击「详情」可复制诊断信息，失败且未检测到的项目可单独重试。新装开发环境后请重新打开终端。
 
-检测使用 Windows 卸载记录、常用安装目录和 PATH，结果留在本机。便携版和残留文件可能导致误判。已安装的旧版本不会自动升级。
+## 开发环境
+
+打开「开发环境」后，卡片右上角显示安装状态，左下角显示本机版本。检测到版本管理器的默认设置时，优先显示该版本。否则显示本机检测到的最高版本。项目配置、虚拟环境和 PATH 可能影响终端实际使用的版本。
+
+1. 点击卡片左下角的版本号或「选择版本」。小窗口可点击「版本管理」列，或选中一行后按 V 键。
+2. 本机版本排在最前面。选中标有「可切换」的版本，点击「切换版本」并确认。切换后会立即复检管理器的默认设置。重新打开终端即可验证，项目级版本设置仍然有效。
+3. 要安装其他版本，可从列表选择或输入完整版本号，点击「选为安装版本」。待安装版本显示在卡片中间，左下角保留本机版本。可为多个环境分别选择版本，最后点击「一键安装」核对版本和来源。
+4. 清空搜索框，选中「默认安装方案」可取消版本指定。切换页面或重新检测会保留安装目标。关闭程序后待安装清单会清空，已确认的管理器切换会保留。
+
+支持 [NVM for Windows](https://github.com/coreybutler/nvm-windows) 1.x 和 2.x、[pyenv-win](https://github.com/pyenv-win/pyenv-win) 和 [rustup](https://rustup.rs/)。只有管理器目录内已安装的完整环境才可切换。独立安装的版本可以查看，NewPC 不会自动迁移。未检测到管理器时，打开版本菜单可查看对应的安装指南。
+
+未指定版本时使用下表的默认方案，跳过已经满足条件的环境。指定版本后，只有检测到该版本才会跳过。安装器可能替换当前版本或拒绝降级，NewPC 不会自动卸载旧版或改装其他版本。
+
+| 环境 | 命令行名称 | 默认来源和组件 |
+| --- | --- | --- |
+| Go | `go` | [Go 官方](https://go.dev/dl/) Windows x64 稳定版 MSI，含 gofmt |
+| Rust | `rust` | [rustup 官方](https://rust-lang.github.io/rustup/installation/other.html) x64 GNU 工具链，含 rustc、Cargo |
+| Python | `python` | WinGet · Python 3.14 与 pip |
+| Node.js | `node` | WinGet · Node.js LTS 与 npm。已有可检测的 Node.js 和 npm 时跳过，包括 NVM 管理的版本 |
+| Java | `java` | WinGet · Microsoft OpenJDK 21 |
+| .NET | `dotnet` | WinGet · .NET SDK 10 |
+
+Go 从官方清单选择 Windows x64 稳定版 MSI。Rust 列表读取官方近期发布记录。首次安装 Go 和 Rust 时会从官方站点下载安装包并校验 SHA256。检测到相应管理器时，指定的 Rust GNU 工具链、Node.js 和 Python 分别通过 rustup、NVM 和 pyenv-win 添加。安装后可在版本菜单中单独确认切换。
+
+其余版本从 WinGet 查询，包括 Python 3.8 到 3.15、Node.js 偶数主版本 16 至 26、Microsoft OpenJDK 11、17、21、25 和 .NET SDK 6 至 11。具体版本以来源提供的列表为准。仅有嵌入式 Python 或 .NET 运行时时，仍可能缺少 pip 或 SDK。
+
+检测使用 Windows 卸载记录、常用安装目录、版本文件、程序资源和 PATH。扫描时不会运行发现的开发工具，结果留在本机。便携版和残留文件可能导致误判。安装后如显示「待复检」，请稍后点击「重新检测」。
 
 ## 统一安装位置
 
-在启动器顶部输入或浏览选择安装根目录，例如 `D:\Apps`。启动器按后台软件名称分目录，例如 `D:\Apps\Git` 和 `D:\Apps\Clash Verge Rev`。非法字符会替换为下划线，同名目录按清单顺序追加 ` (2)` 等编号。确认安装后会在本机记住根目录。「恢复默认」清空设置。已有软件不会自动迁移。
+在「常用软件」顶部输入或浏览选择安装根目录，例如 `D:\Apps`。启动器按后台软件名称分目录，例如 `D:\Apps\Git` 和 `D:\Apps\Clash Verge Rev`。非法字符会替换为下划线，同名目录按清单顺序追加 ` (2)` 等编号。确认安装后会在本机记住根目录。「恢复默认」清空设置。已有软件不会自动迁移。
 
 3.6 起支持上传 MSIX。Codex 桌面版使用 OpenAI.ChatGPT 条目和 OpenAI.Codex 包标识检测，独立于 Codex CLI。启动器从服务器下载并校验后通过 Add-AppxPackage 为当前用户安装。新版和后台读取 apps-v2.json，旧版清单隐藏 MSIX。
 
@@ -27,7 +53,19 @@
 
 在启动器所在目录打开 PowerShell。先检查清单，确认后再安装。
 
+`--dev` 只处理指定的开发环境，多个名称用英文逗号隔开。`--dev all` 表示全部六项。不能与 `--root` 或 `--allow-default` 合用。省略 `--dev` 时仍只处理后台软件清单。
+
+用 `名称@完整版本号` 指定版本，每个环境一次只能选择一个版本，可以和未指定版本的环境混用。`--check` 只检查本机和安装计划，不联网核验指定版本是否可下载。`--silent` 对指定版本执行安装后会复查，未找到目标版本时返回 `1`。
+
 ```powershell
+# 检查开发环境。确认后可将 --check 换成 --silent，直接安装缺失项
+Start-Process .\NewPC.exe -ArgumentList '--check --dev go,rust' -Wait
+Get-Content "$env:TEMP\NewPC-install.log" -Encoding UTF8
+
+# 检查指定版本，不会执行安装
+Start-Process .\NewPC.exe -ArgumentList '--check --dev go@1.26.3,rust@1.99.0,python@3.13.5' -Wait
+Get-Content "$env:TEMP\NewPC-install.log" -Encoding UTF8
+
 # 只检查，不安装
 Start-Process .\NewPC.exe -ArgumentList '--check' -Wait
 Get-Content "$env:TEMP\NewPC-install.log" -Encoding UTF8
@@ -72,9 +110,9 @@ Get-Content "$env:TEMP\NewPC-install.log" -Encoding UTF8
 
 ### 新电脑缺少 WinGet
 
-仅当待安装项依赖 WinGet 且本机缺少其执行别名时，启动器才会为当前用户尝试注册 App Installer。若注册失败，会按[微软文档](https://learn.microsoft.com/windows/package-manager/winget/)通过 PowerShell Gallery 获取 NuGet 提供程序和 Microsoft.WinGet.Client，调用 `Repair-WinGetPackageManager`。已有模块时直接使用。
+仅当待安装项依赖 WinGet 且本机缺少其执行别名时，启动器才会为当前用户尝试注册 App Installer。若仍不可用，将从[微软官方发布页](https://github.com/microsoft/winget-cli/releases/tag/v1.30.320)下载固定版本的 App Installer 和缺少的 x64 依赖，核对内置 SHA256 后调用 `Add-AppxPackage`。此流程不依赖 PowerShell Gallery。更新该版本时需同步检查 `launcher/src/winget.ps1` 的依赖清单及两个文件的哈希。
 
-每批最多尝试一次，等待上限 5 分钟。网络、权限或系统策略可能阻止补装。失败时，相关项目显示错误，后续独立安装包照常处理。已有 WinGet 但软件源异常时不会自动重装。启动器不会更改执行策略或绕过 UAC。
+每批最多尝试一次，等待上限 10 分钟。网络、权限或系统策略可能阻止补装。失败时，相关项目显示错误，后续独立安装包照常处理。已有 WinGet 但软件源异常时不会自动重装。启动器不会更改执行策略或绕过 UAC。
 
 单个安装包最大 2 GiB。运行前会核对 SHA256。清单和安装包默认可公开下载，请核实发布者签名及分发权限。不要上传账号凭据、订阅或私钥。
 
@@ -82,7 +120,7 @@ Get-Content "$env:TEMP\NewPC-install.log" -Encoding UTF8
 
 | 目录 | 内容 |
 | --- | --- |
-| [launcher/](launcher/) | Rust 启动器。[界面](launcher/src/ui.rs)、[软件检测](launcher/src/detect.rs)、[清单解析](launcher/src/catalog.rs)、[下载校验](launcher/src/download.rs)、[静默安装](launcher/src/install.rs) |
+| [launcher/](launcher/) | Rust 启动器。[界面](launcher/src/ui.rs)、[开发环境检测](launcher/src/dev.rs)、[版本选择](launcher/src/versions.rs)、[软件检测](launcher/src/detect.rs)、[清单解析](launcher/src/catalog.rs)、[下载校验](launcher/src/download.rs)、[静默安装](launcher/src/install.rs) |
 | [server/](server/) | Node.js 服务。[HTTP 路由](server/server.mjs)、[后台认证](server/auth.mjs)、[清单与文件存储](server/storage.mjs) |
 | [server/admin/](server/admin/) | 网页后台、表格编辑、上传进度 |
 | [deploy/](deploy/) | Debian 部署指南、打包脚本、systemd 和反向代理配置 |
@@ -91,10 +129,15 @@ Get-Content "$env:TEMP\NewPC-install.log" -Encoding UTF8
 
 ## 本地开发
 
-Windows x64 需要 Rust stable、Node.js 18+ 和可用的 Rust 链接器。MSVC 工具链需要 Visual Studio C++ 构建工具。静默安装测试用 Rust 编译[模拟安装包](tests/fixture.rs)，记录调用参数并在临时目录验证目标路径。
+开发环境图标来自 [Devicon v2.17.0](https://github.com/devicons/devicon/tree/v2.17.0)，按 [MIT 许可](launcher/assets/DEVICON-LICENSE.txt)使用。
+
+Windows x64 需要 Rust stable、Node.js 18+ 和可用的 Rust 链接器。可使用 Rust 的 `stable-x86_64-pc-windows-gnu` 工具链，或与 CI 一致使用 MSVC 并安装 Visual Studio C++ 构建工具和 Windows SDK。安装后重新打开终端，让 PATH 生效。
+
+运行 `check-env.cmd` 可检查 Node.js、Cargo、Python 和 tar，并在临时目录编译运行一个 Rust 小程序，验证链接器。Python 仅用于 WinGet 搜索，tar 用于部署打包。静默安装测试用 Rust 编译[模拟安装包](tests/fixture.rs)，记录调用参数并在临时目录验证目标路径。
 
 ```powershell
 # 在仓库根目录运行
+.\check-env.cmd         # 检查本地开发环境
 .\build.cmd             # 生成 NewPC.exe
 .\test.cmd              # 构建并运行全部测试
 node deploy/package.mjs # 生成 Debian 部署包，需要 tar

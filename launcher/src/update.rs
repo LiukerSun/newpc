@@ -20,12 +20,16 @@ pub fn available() -> Option<String> {
     http::get(SERVER, "release.json", 4096, |chunk| {
         bytes.extend_from_slice(chunk);
         Ok(())
-    }).ok()?;
+    })
+    .ok()?;
     let data: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
     let tag = data.get("tag")?.as_str()?;
-    let current = format!("v{}-build.{}.{}", env!("CARGO_PKG_VERSION"),
+    let current = format!(
+        "v{}-build.{}.{}",
+        env!("CARGO_PKG_VERSION"),
         option_env!("GITHUB_RUN_NUMBER").unwrap_or("0"),
-        option_env!("GITHUB_RUN_ATTEMPT").unwrap_or("0"));
+        option_env!("GITHUB_RUN_ATTEMPT").unwrap_or("0")
+    );
     (version(tag)? > version(&current)?).then(|| tag.to_owned())
 }
 

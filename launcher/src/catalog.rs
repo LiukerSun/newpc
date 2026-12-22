@@ -1,8 +1,19 @@
 use crate::{http, Result};
 use serde::Deserialize;
 
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize, Clone, Default)]
 pub(crate) struct App {
+    // Only local presets may request extra installer switches.
+    #[serde(skip)]
+    pub(crate) tool: Option<&'static crate::dev::Tool>,
+    #[serde(skip)]
+    pub(crate) target: Option<String>,
+    #[serde(skip)]
+    pub(crate) versions: Vec<String>,
+    #[serde(skip)]
+    pub(crate) manager: Option<crate::managers::Manager>,
+    #[serde(skip)]
+    pub(crate) missing_hint: Option<String>,
     #[serde(skip)]
     pub(crate) installed: Option<String>,
     pub(crate) id: String,
@@ -15,6 +26,21 @@ pub(crate) struct App {
     pub(crate) sha256: String,
     #[serde(default)]
     pub(crate) url: String,
+}
+impl App {
+    pub(crate) fn active(&self) -> Option<&str> {
+        self.manager.as_ref()?.current.as_deref()
+    }
+    pub(crate) fn local_version(&self) -> Option<&str> {
+        self.active()
+            .or_else(|| self.versions.first().map(String::as_str))
+    }
+    pub(crate) fn local_status(&self) -> &str {
+        self.installed
+            .as_deref()
+            .or(self.missing_hint.as_deref())
+            .unwrap_or("未检测到")
+    }
 }
 pub(crate) fn parse(data: &[u8]) -> Result<Vec<App>> {
     let apps: Vec<App> =

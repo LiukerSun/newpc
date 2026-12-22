@@ -1,14 +1,18 @@
 #![windows_subsystem = "windows"]
 mod catalog;
 mod detect;
+mod dev;
 mod download;
 mod http;
 mod install;
 mod installer;
 mod location;
+mod managers;
 mod msi;
+mod official;
 mod ui;
 mod update;
+mod versions;
 mod winget;
 use catalog::{catalog, App};
 use install::{install, plan};
@@ -21,9 +25,15 @@ fn wide(s: &str) -> Vec<u16> {
 fn err(e: std::io::Error) -> String {
     e.to_string()
 }
-fn unattended(base: &str, check: bool, root: &str, allow_default: bool) -> Result<()> {
+fn unattended(
+    base: &str,
+    check: bool,
+    root: &str,
+    allow_default: bool,
+    tools: Option<Vec<App>>,
+) -> Result<()> {
     let mut log = fs::File::create(env::temp_dir().join("NewPC-install.log")).map_err(err)?;
-    let mut list = catalog(base).inspect_err(|e| {
+    let mut list = tools.map_or_else(|| catalog(base), Ok).inspect_err(|e| {
         let _ = writeln!(log, "{e}");
     })?;
     let layout = location::Layout::new(root, allow_default, &list).inspect_err(|e| {
@@ -44,11 +54,32 @@ fn unattended(base: &str, check: bool, root: &str, allow_default: bool) -> Resul
                 "WinGet" if !winget::available() => "WinGet 未找到，安装时尝试补装",
                 other => other,
             };
-            Ok(format!("未检测到 · {method} 默认选中={}", p.selected))
+            if let Some(tool) = p.tool {
+                Ok(format!(
+                    "{} · {} · {method}",
+                    tool.detail(p),
+                    p.local_status()
+                ))
+            } else {
+                Ok(format!("未检测到 · {method} 默认选中={}", p.selected))
+            }
         } else {
             install(p, base, &mut batch, &layout, |msg| {
                 if !msg.starts_with("已下载") {
-                    let _ = writeln!(log, "{}  {msg}", p.id);
+                    let _ = writeln!(log, "{}  {msg}", versions::label(p));
+                }
+            })
+            .and_then(|msg| {
+                let (Some(tool), Some(target)) = (p.tool, &p.target) else {
+                    return Ok(msg);
+                };
+                let mut scanned = p.clone();
+                dev::detect(&mut scanned, tool);
+                match scanned.installed {
+                    Some(status) => Ok(format!("{msg} · 复检 {status}")),
+                    None => Err(format!(
+                        "{msg} · 复检未找到目标版本 {target}，请重新检测或检查安装目录"
+                    )),
                 }
             })
         };
@@ -56,7 +87,7 @@ fn unattended(base: &str, check: bool, root: &str, allow_default: bool) -> Resul
         writeln!(
             log,
             "{}  {}",
-            p.id,
+            versions::label(p),
             result.unwrap_or_else(|e| format!("失败 {e}"))
         )
         .map_err(err)?;
@@ -74,8 +105,15 @@ fn main() {
         Some(flag @ ("--silent" | "--check")) => {
             let mut root = String::new();
             let mut allow = false;
+            let mut tools = None;
             while let Some(arg) = args.next() {
                 match arg.as_str() {
+                    "--dev" if tools.is_none() => {
+                        tools = Some(
+                            dev::pick(&args.next().unwrap_or_default())
+                                .unwrap_or_else(|| std::process::exit(2)),
+                        );
+                    }
                     "--root" if root.is_empty() => {
                         root = args.next().unwrap_or_default();
                         if root.trim().is_empty() {
@@ -86,10 +124,10 @@ fn main() {
                     _ => std::process::exit(2),
                 }
             }
-            if allow && root.is_empty() {
+            if allow && root.is_empty() || tools.is_some() && !root.is_empty() {
                 std::process::exit(2)
             }
-            if unattended(SERVER, flag == "--check", &root, allow).is_err() {
+            if unattended(SERVER, flag == "--check", &root, allow, tools).is_err() {
                 std::process::exit(1)
             }
         }
@@ -109,6 +147,7 @@ mod tests {
             env::var("FIXTURE_FLAG").unwrap() == "--check",
             &env::var("FIXTURE_ROOT").unwrap_or_default(),
             false,
+            None,
         );
         assert_eq!(
             result.is_ok(),
