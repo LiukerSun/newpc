@@ -51,7 +51,7 @@ jobs:
         shell: pwsh
         run: |
           Compress-Archive -LiteralPath NewPC.exe,README.md -DestinationPath NewPC.zip
-          Get-FileHash NewPC.exe,NewPC.zip -Algorithm SHA256 | ForEach-Object {
+          Get-FileHash -LiteralPath NewPC.exe,NewPCSetup.exe,NewPC.zip -Algorithm SHA256 -ErrorAction Stop | ForEach-Object {
             '{0}  {1}' -f $_.Hash.ToLowerInvariant(), (Split-Path $_.Path -Leaf)
           } | Set-Content SHA256SUMS.txt -Encoding ascii
           Get-Content SHA256SUMS.txt
@@ -77,6 +77,6 @@ jobs:
           $package = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
           $version = $package.packages[0].version
           $tag = "v$version-build.$env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT"
-          $notes = "Windows x64 · Download NewPC.exe or NewPC.zip with the README. SHA256SUMS.txt contains both hashes."
-          gh release create $tag NewPC.exe NewPC.zip SHA256SUMS.txt --target $env:GITHUB_SHA --latest --title "NewPC $version · Windows x64 · Build $env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT" --notes $notes
+          $notes = "Windows x64 · Download NewPCSetup.exe to install, NewPC.exe to run directly, or NewPC.zip for the portable app with the README. SHA256SUMS.txt covers all three downloads."
+          gh release create $tag NewPC.exe NewPCSetup.exe NewPC.zip SHA256SUMS.txt --target $env:GITHUB_SHA --latest --title "NewPC $version · Windows x64 · Build $env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT" --notes $notes
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

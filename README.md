@@ -169,7 +169,9 @@ node deploy/package.mjs # 生成 Debian 部署包，需要 tar
 
 **发布前请核对仓库 About 中的 Website。** 官方工作流从 GitHub 事件中的仓库 Website 读取软件清单与更新的 HTTPS 根地址，使用仓库所有者作为发布者。该地址必须是自己控制的 NewPC 服务入口，末尾可带路径前缀。不要填写普通介绍页、外部站点或带凭据的网址。未配置时，正式构建会停止。修改 Website 只影响后续构建，已发布的程序仍使用编译时的地址。
 
-推送到 `main` 时，只有启动器、Rust 依赖、工具链或构建脚本变更才触发 Windows 编译。也可在 Actions 中手动运行 [Windows 发布工作流](.github/workflows/release.yml)。测试通过后发布 `NewPC.exe`、`NewPC.zip` 和 `SHA256SUMS.txt`。可用 `Get-FileHash .\NewPC.exe` 核对校验值。管理页面、服务端和部署脚本改动单独运行 Linux 测试，不自动部署。
+推送到 `main` 时，只有启动器、Rust 依赖、工具链或构建脚本变更才触发 Windows 编译。也可在 Actions 中手动运行 [Windows 发布工作流](.github/workflows/release.yml)。管理页面、服务端和部署脚本改动单独运行 Linux 测试，不自动部署。
+
+测试通过后，工作流会将安装程序 `NewPCSetup.exe`、便携程序 `NewPC.exe`、含使用说明的 `NewPC.zip` 和校验清单 `SHA256SUMS.txt` 一起上传到 GitHub Release。清单包含三个下载文件的 SHA256。可用 `Get-FileHash .\NewPCSetup.exe -Algorithm SHA256` 核对安装程序。
 
 ## 配置与隐私
 
