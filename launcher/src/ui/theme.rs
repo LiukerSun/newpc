@@ -86,14 +86,20 @@ unsafe fn label(dc: HDC, mut r: RECT, s: &str, size: i32, bold: bool, ink: u32, 
     SelectObject(dc, old);
     DeleteObject(f);
 }
+// Give long installation messages half the additional space on wide windows.
+pub(super) fn name_delta(dx: i32) -> i32 {
+    if dx > 0 { dx / 2 } else { dx }
+}
 pub unsafe fn paint(hwnd: HWND) {
     let mut ps: PAINTSTRUCT = zeroed();
     let dc = BeginPaint(hwnd, &mut ps);
     let mut r = zeroed();
     GetClientRect(hwnd, &mut r);
     let foot = r.bottom - FOOT;
+    let dx = r.right - WIDTH;
+    let shift = name_delta(dx);
     panel(dc, r, 0, CANVAS, CANVAS);
-    panel(dc, rect(0, 0, WIDTH, 69), 0, WHITE, WHITE);
+    panel(dc, rect(0, 0, r.right, 69), 0, WHITE, WHITE);
     panel(dc, rect(26, 15, 40, 40), 12, TEAL, TEAL);
     label(dc, rect(26, 15, 40, 40), "\u{e896}", 22, false, WHITE, true);
     label(dc, rect(78, 10, 95, 48), "NewPC", 27, true, INK, false);
@@ -108,19 +114,19 @@ pub unsafe fn paint(hwnd: HWND) {
     );
     label(
         dc,
-        rect(710, 15, 88, 40),
+        rect(710 + dx, 15, 88, 40),
         concat!("v", env!("CARGO_PKG_VERSION")),
         14,
         false,
         MUTED,
         true,
     );
-    panel(dc, rect(24, 84, 904, 92), 18, WHITE, LINE);
+    panel(dc, rect(24, 84, 904 + dx, 92), 18, WHITE, LINE);
     label(dc, rect(44, 99, 94, 34), "安装根目录", 15, true, INK, false);
     let focus = GetFocus() == GetDlgItem(hwnd, 8);
     panel(
         dc,
-        rect(145, 97, 566, 36),
+        rect(145, 97, 566 + dx, 36),
         10,
         WHITE,
         if focus { TEAL } else { 0xbccfce },
@@ -128,21 +134,21 @@ pub unsafe fn paint(hwnd: HWND) {
     label(dc, rect(149, 97, 34, 36), "\u{ed25}", 16, false, TEAL, true);
     label(
         dc,
-        rect(483, 137, 422, 28),
+        rect(375, 137, r.right - 420, 28),
         "留空使用默认位置，指定后按软件名称创建子目录",
         14,
         false,
         MUTED,
         false,
     );
-    panel(dc, rect(24, 192, 904, foot - 204), 18, WHITE, LINE);
+    panel(dc, rect(24, 192, 904 + dx, foot - 204), 18, WHITE, LINE);
     label(dc, rect(44, 193, 92, 45), "软件清单", 17, true, INK, false);
-    panel(dc, rect(25, 238, 902, TOP - 238), 0, 0xe8f3f2, 0xe8f3f2);
+    panel(dc, rect(25, 238, 902 + dx, TOP - 238), 0, 0xe8f3f2, 0xe8f3f2);
     for (x, s) in [
         (72, "软件名称 / ID"),
-        (392, "来源"),
-        (498, "本机检测"),
-        (722, "安装状态"),
+        (392 + shift, "来源"),
+        (498 + shift, "本机检测"),
+        (722 + shift, "安装状态"),
     ] {
         label(
             dc,
@@ -154,7 +160,7 @@ pub unsafe fn paint(hwnd: HWND) {
             false,
         );
     }
-    panel(dc, rect(0, foot, WIDTH, FOOT), 0, WHITE, WHITE);
+    panel(dc, rect(0, foot, r.right, FOOT), 0, WHITE, WHITE);
     label(
         dc,
         rect(26, foot + 21, 30, 40),
@@ -186,6 +192,10 @@ unsafe fn row(d: &DRAWITEMSTRUCT) {
     }
     let dc = d.hDC;
     let list = d.hwndItem;
+    let mut client = zeroed();
+    GetClientRect(GetParent(list), &mut client);
+    let dx = client.right - WIDTH;
+    let shift = name_delta(dx);
     let y = d.rcItem.top;
     let on = checked(list, d.itemID as usize);
     let active = d.itemState & ODS_SELECTED != 0;
@@ -219,20 +229,20 @@ unsafe fn row(d: &DRAWITEMSTRUCT) {
             true,
         );
     }
-    label(dc, rect(32, y + 2, 300, 22), &cols(0), 16, true, INK, false);
+    label(dc, rect(32, y + 2, 300 + shift, 22), &cols(0), 16, true, INK, false);
     label(
         dc,
-        rect(32, y + 23, 300, 19),
+        rect(32, y + 23, 300 + shift, 19),
         &cols(1),
         13,
         false,
         MUTED,
         false,
     );
-    panel(dc, rect(352, y + 11, 66, 24), 9, 0xe9eff5, 0xe9eff5);
+    panel(dc, rect(352 + shift, y + 11, 66, 24), 9, 0xe9eff5, 0xe9eff5);
     label(
         dc,
-        rect(352, y + 11, 66, 24),
+        rect(352 + shift, y + 11, 66, 24),
         &cols(2),
         13,
         true,
@@ -240,10 +250,10 @@ unsafe fn row(d: &DRAWITEMSTRUCT) {
         true,
     );
     let ink = if found { TEAL } else { 0x995000 };
-    panel(dc, rect(458, y + 19, 8, 8), 8, ink, ink);
+    panel(dc, rect(458 + shift, y + 19, 8, 8), 8, ink, ink);
     label(
         dc,
-        rect(475, y, 201, ROW),
+        rect(475 + shift, y, 201, ROW),
         &installed,
         if installed.chars().count() > 22 {
             13
@@ -256,7 +266,7 @@ unsafe fn row(d: &DRAWITEMSTRUCT) {
     );
     label(
         dc,
-        rect(682, y, 165, ROW),
+        rect(682 + shift, y, 165 + dx - shift, ROW),
         if on && state == "默认跳过" {
             "准备重装"
         } else {
@@ -271,7 +281,7 @@ unsafe fn row(d: &DRAWITEMSTRUCT) {
         },
         false,
     );
-    panel(dc, rect(0, y + ROW - 1, 860, 1), 0, 0xeaf0f0, 0xeaf0f0);
+    panel(dc, rect(0, y + ROW - 1, 850 + dx, 1), 0, 0xeaf0f0, 0xeaf0f0);
     if d.itemState & ODS_FOCUS != 0 && GetFocus() == list {
         panel(dc, rect(23, y + 5, 3, ROW - 10), 2, TEAL, TEAL);
     }

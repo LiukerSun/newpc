@@ -30,9 +30,62 @@ enum Event {
     Progress(usize, String),
     Done(Vec<App>),
 }
+const STYLE: u32 = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
+const MIN_WIDTH: i32 = 760;
+const MIN_HEIGHT: i32 = TOP + 3 * ROW + 22 + FOOT;
+
+fn placement(id: usize, width: i32, height: i32) -> [i32; 4] {
+    let dx = width - WIDTH;
+    let foot = height - FOOT;
+    match id {
+        1 => [808 + dx, 17, 120, 36],
+        2 => [655 + dx, 199, 124, 32],
+        3 => [790 + dx, 199, 117, 32],
+        4 => [720 + dx, foot + 18, 208, 46],
+        5 => [722 + dx, 97, 86, 36],
+        6 => [818 + dx, 97, 90, 36],
+        7 => [45, 138, 320, 26],
+        8 => [185, 105, 510 + dx, 22],
+        10 => [66, foot + 21, 630 + dx, 40],
+        11 => [40, TOP, width - 80, foot - TOP - 19],
+        12 => [147, 200, 300, 30],
+        _ => unreachable!(),
+    }
+}
+
+unsafe fn resize(hwnd: HWND) {
+    let list = GetDlgItem(hwnd, 11);
+    if list.is_null() {
+        return;
+    }
+    let mut r = zeroed();
+    GetClientRect(hwnd, &mut r);
+    let dx = r.right - WIDTH;
+    SendMessageW(list, LVM_SETCOLUMNWIDTH, 0, (342 + theme::name_delta(dx)) as isize);
+    SendMessageW(list, LVM_SETCOLUMNWIDTH, 4, (96 + dx - theme::name_delta(dx)) as isize);
+    for id in [1, 2, 3, 4, 5, 6, 8, 10, 11] {
+        let [x, y, w, h] = placement(id, r.right, r.bottom);
+        MoveWindow(GetDlgItem(hwnd, id as i32), x, y, w, h, 1);
+    }
+    InvalidateRect(list, null_mut(), 1);
+    InvalidateRect(hwnd, null_mut(), 0);
+}
+
 const ACTION: u32 = WM_APP + 3;
 unsafe extern "system" fn window(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match msg {
+        WM_GETMINMAXINFO => {
+            let mut bounds = theme::rect(0, 0, MIN_WIDTH, MIN_HEIGHT);
+            AdjustWindowRect(&mut bounds, STYLE, 0);
+            let info = &mut *(l as *mut MINMAXINFO);
+            info.ptMinTrackSize.x = bounds.right - bounds.left;
+            info.ptMinTrackSize.y = bounds.bottom - bounds.top;
+            0
+        }
+        WM_SIZE if w != SIZE_MINIMIZED as usize => {
+            resize(hwnd);
+            0
+        }
         WM_PAINT => {
             theme::paint(hwnd);
             0
@@ -72,7 +125,7 @@ unsafe extern "system" fn window(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> 
             1
         }
         WM_COMMAND if w as u16 == 8 => {
-            InvalidateRect(hwnd, &theme::rect(145, 97, 566, 36), 0);
+            InvalidateRect(hwnd, null_mut(), 0);
             0
         }
         WM_SETCURSOR if [1, 2, 3, 4, 5, 6, 7].contains(&GetDlgCtrlID(w as HWND)) => {
@@ -101,9 +154,11 @@ unsafe fn control(
     title: &str,
     id: usize,
     style: u32,
-    r: [i32; 4],
     font: HFONT,
 ) -> HWND {
+    let mut client = zeroed();
+    GetClientRect(parent, &mut client);
+    let r = placement(id, client.right, client.bottom);
     let h = CreateWindowExW(
         0,
         wide(class).as_ptr(),
@@ -195,9 +250,11 @@ pub fn run() {
         SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut work as *mut RECT as _, 0);
         let rows = ((work.bottom - work.top - TOP - FOOT - 70) / ROW).clamp(3, 8);
         let foot = TOP + rows * ROW + 22;
-        let style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
+        let style = STYLE;
         let mut bounds = theme::rect(0, 0, WIDTH, foot + FOOT);
         AdjustWindowRect(&mut bounds, style, 0);
+        let outer_width = (work.right - work.left).min(bounds.right - bounds.left)
+            .max(MIN_WIDTH + bounds.right - bounds.left - WIDTH);
         let hwnd = CreateWindowExW(
             0,
             class.as_ptr(),
@@ -210,7 +267,7 @@ pub fn run() {
             style,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
-            bounds.right - bounds.left,
+            outer_width,
             bounds.bottom - bounds.top,
             null_mut(),
             null_mut(),
@@ -223,26 +280,24 @@ pub fn run() {
 
         let font = theme::font(15, 400, "Microsoft YaHei UI");
         let button =
-            |id, text: &str, r| control(hwnd, "BUTTON", text, id, BS_OWNERDRAW as u32, r, font);
-        let sync = button(1, "同步清单", [808, 17, 120, 36]);
+            |id, text: &str| control(hwnd, "BUTTON", text, id, BS_OWNERDRAW as u32, font);
+        let sync = button(1, "同步清单");
         let root = control(
             hwnd,
             "EDIT",
             &location::saved(),
             8,
             ES_AUTOHSCROLL as u32,
-            [185, 105, 510, 22],
             font,
         );
-        let browse_btn = button(5, "浏览目录", [722, 97, 86, 36]);
-        let reset = button(6, "恢复默认", [818, 97, 90, 36]);
+        let browse_btn = button(5, "浏览目录");
+        let reset = button(6, "恢复默认");
         let fallback = control(
             hwnd,
             "BUTTON",
             "不支持指定目录时使用厂商默认目录",
             7,
             BS_AUTOCHECKBOX as u32,
-            [45, 138, 320, 26],
             font,
         );
         let summary = control(
@@ -251,11 +306,10 @@ pub fn run() {
             "正在检测…",
             12,
             SS_CENTERIMAGE,
-            [147, 200, 300, 30],
             font,
         );
-        let all = button(2, "选择未安装项", [655, 199, 124, 32]);
-        let site = button(3, "打开软件官网", [790, 199, 117, 32]);
+        let all = button(2, "选择未安装项");
+        let site = button(3, "打开软件官网");
         let list = control(
             hwnd,
             "SysListView32",
@@ -267,7 +321,6 @@ pub fn run() {
                 | LVS_SHOWSELALWAYS
                 | LVS_OWNERDRAWFIXED
                 | LVS_NOCOLUMNHEADER,
-            [40, TOP, 872, rows * ROW + 3],
             font,
         );
         SendMessageW(
@@ -297,10 +350,10 @@ pub fn run() {
             "正在读取软件清单…",
             10,
             SS_CENTERIMAGE | SS_ENDELLIPSIS | SS_NOPREFIX,
-            [66, foot + 21, 630, 40],
             font,
         );
-        let start = button(4, "静默安装  (0)", [720, foot + 18, 208, 46]);
+        let start = button(4, "静默安装  (0)");
+        resize(hwnd);
         let mut last = None;
         let mut hovered = null_mut();
         let (tx, rx) = channel();
@@ -597,3 +650,66 @@ pub fn run() {
     }
 }
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resizing_keeps_controls_inside_client() {
+        assert_ne!(STYLE & WS_THICKFRAME, 0);
+        assert_ne!(STYLE & WS_MAXIMIZEBOX, 0);
+        for (width, height) in [(MIN_WIDTH, MIN_HEIGHT), (WIDTH, 742), (1920, 1040)] {
+            let rect = |id| placement(id, width, height);
+            for id in [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12] {
+                let [x, y, w, h] = rect(id);
+                assert!(w > 0 && h > 0 && x + w <= width && y + h <= height);
+            }
+            for (a, b) in [(8, 5), (5, 6), (12, 2), (2, 3), (10, 4)] {
+                assert!(rect(a)[0] + rect(a)[2] < rect(b)[0]);
+            }
+            assert_eq!(rect(11)[2], width - 80);
+            assert_eq!(rect(11)[3] + TOP + 19 + FOOT, height);
+            assert_eq!(rect(4)[0] + rect(4)[2], width - 24);
+        }
+    }
+
+    #[test]
+    fn native_resize_updates_list_and_button() {
+        unsafe {
+            InitCommonControls();
+            let name = wide("NewPCResizeTest");
+            let mut wc: WNDCLASSW = zeroed();
+            wc.lpfnWndProc = Some(window);
+            wc.hInstance = GetModuleHandleW(null_mut());
+            wc.lpszClassName = name.as_ptr();
+            assert_ne!(RegisterClassW(&wc), 0);
+            let hwnd = CreateWindowExW(
+                0, name.as_ptr(), name.as_ptr(), STYLE, 0, 0, 960, 650,
+                null_mut(), null_mut(), wc.hInstance, null_mut(),
+            );
+            assert!(!hwnd.is_null());
+            let list = control(hwnd, "SysListView32", "", 11, LVS_REPORT, null_mut());
+            let button = control(hwnd, "BUTTON", "", 4, 0, null_mut());
+            let mut limits: MINMAXINFO = zeroed();
+            SendMessageW(hwnd, WM_GETMINMAXINFO, 0, &mut limits as *mut _ as isize);
+            assert!(limits.ptMinTrackSize.x >= MIN_WIDTH);
+            assert!(limits.ptMinTrackSize.y >= MIN_HEIGHT);
+            for (w, h) in [(1080, 700), (830, 600)] {
+                assert_ne!(MoveWindow(hwnd, 0, 0, w, h, 0), 0);
+                let mut client = zeroed();
+                let mut items = zeroed();
+                let mut action = zeroed();
+                GetClientRect(hwnd, &mut client);
+                GetWindowRect(list, &mut items);
+                GetWindowRect(button, &mut action);
+                assert_eq!(items.right - items.left, client.right - 80);
+                assert_eq!(items.bottom - items.top, client.bottom - TOP - FOOT - 19);
+                assert_eq!(action.right - items.right, 16);
+                assert_eq!(action.top - items.bottom, 37);
+            }
+            DestroyWindow(hwnd);
+            UnregisterClassW(name.as_ptr(), wc.hInstance);
+        }
+    }
+}
