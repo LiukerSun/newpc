@@ -134,6 +134,18 @@ fn file_found(id: &str) -> bool {
 pub fn scan(apps: &mut [App]) {
     let entries = registry();
     for p in apps {
+        if p.id.eq_ignore_ascii_case("OpenAI.ChatGPT") && p.file.ends_with(".msix") {
+            p.installed = install::powershell(
+                "(Get-AppxPackage -Name OpenAI.Codex -ErrorAction Stop).Version",
+            )
+            .and_then(|mut cmd| cmd.output().map_err(err))
+            .ok()
+            .filter(|out| out.status.success())
+            .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+            .filter(|v| !v.is_empty())
+            .map(|v| format!("已安装 {v}"));
+            continue;
+        }
         p.installed = entries
             .iter()
             .find(|(name, _)| matches(p, name))

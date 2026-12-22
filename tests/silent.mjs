@@ -32,7 +32,7 @@ try {
   ].map(p=>({name:p.id,selected:true,...p}));
   let corrupt=false;
   server.on('request',(req,res)=>{
-    if(req.url==='/apps.json')res.end(JSON.stringify(apps));
+    if(req.url==='/apps-v2.json')res.end(JSON.stringify(apps));
     else res.end(corrupt?'different':files.get(req.url));
   });
   server.listen(0,'127.0.0.1');

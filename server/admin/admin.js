@@ -62,7 +62,7 @@ function row(p){
   const meter=get('progress'),detail=get('.detail');
   get('.pick').onclick=()=>file.click();
   function show(){
-    note.textContent=p.file?'服务器 · '+p.file.slice(-3).toUpperCase():'WinGet';
+    note.textContent=p.file?'服务器 · '+p.file.split('.').pop().toUpperCase():'WinGet';
     note.classList.toggle('hosted',!!p.file);
     get('.pick').textContent=p.file?'替换':'上传';
     note.title=p.file||'';
@@ -76,7 +76,7 @@ function row(p){
     if(!f)return;
     const ext=f.name.split('.').pop().toLowerCase();
     file.value='';
-    if(!['exe','msi'].includes(ext)||!f.size||f.size>2**31)return alert('请选择不超过 2 GiB 的 EXE 或 MSI');
+    if(!['exe','msi','msix'].includes(ext)||!f.size||f.size>2**31)return alert('请选择不超过 2 GiB 的 EXE、MSI 或 MSIX');
     pending++;change();
     for(const control of card.querySelectorAll('input,button'))control.disabled=true;
     meter.hidden=detail.hidden=false;
@@ -204,7 +204,7 @@ save.onclick=async()=>{
   finally{el('main').inert=false;filter();}
 };
 (async()=>{
-  const r=await fetch('./apps.json');
+  const r=await fetch('./apps-v2.json');
   etag=r.headers.get('etag');
   (await r.json()).forEach(row);
   filter();

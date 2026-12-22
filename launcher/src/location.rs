@@ -83,6 +83,12 @@ impl Layout {
         self.paths.get(&p.id).map(PathBuf::as_path)
     }
     pub fn destination(&self, p: &App) -> Result<Option<&Path>> {
+        if self.root.is_some() && p.file.ends_with(".msix") {
+            if !self.allow_default {
+                return Err("跳过（MSIX 由 Windows 管理安装目录）".into());
+            }
+            return Ok(None);
+        }
         if self.root.is_some() && p.id.eq_ignore_ascii_case("Google.Chrome") {
             if !self.allow_default {
                 return Err("跳过（Chrome 不支持指定目录）".into());

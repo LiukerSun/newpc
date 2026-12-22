@@ -11,7 +11,7 @@ const catalog=resolve(dir,'apps.json');
 mkdirSync(resolve(dir,'files'),{recursive:true});
 if(!existsSync(catalog)) writeFileSync(catalog,readFileSync(resolve(root,'apps.json'),'utf8').replace(/^\uFEFF/,''));
 const hash=s=>createHash('sha256').update(s).digest();
-const validFile=/^[a-f0-9]{64}\.(exe|msi)$/;
+const validFile=/^[a-f0-9]{64}\.(exe|msi|msix)$/;
 const max=2*1024**3;
 function check(test,msg='请求无效',code=400) {
   if(!test) throw Object.assign(Error(msg),{codeNumber:code});

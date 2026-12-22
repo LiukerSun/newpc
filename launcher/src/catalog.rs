@@ -41,7 +41,7 @@ pub(crate) fn parse(data: &[u8]) -> Result<Vec<App>> {
         if !p.file.is_empty()
             && (p.sha256.len() != 64
                 || !p.sha256.bytes().all(|c| c.is_ascii_hexdigit())
-                || !["exe", "msi"]
+                || !["exe", "msi", "msix"]
                     .iter()
                     .any(|e| p.file == format!("{}.{e}", p.sha256)))
         {
@@ -56,7 +56,7 @@ pub(crate) fn catalog(base: &str) -> Result<Vec<App>> {
         return parse(include_bytes!("../../server/apps.json"));
     }
     let mut bytes = vec![];
-    http::get(base, "apps.json", 1048576, |b| {
+    http::get(base, "apps-v2.json", 1048576, |b| {
         bytes.extend_from_slice(b);
         Ok(())
     })?;

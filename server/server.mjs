@@ -17,12 +17,36 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
   const path=req.url;
   try {
+    const codex=resolve(dir,'Codex-26.1215.2850.0-x64.msix');
+    if(path==='/Codex-26.1215.2850.0-x64.msix' && ['GET','HEAD'].includes(req.method)){
+      check(existsSync(codex),'MSIX unavailable',404);
+      const {size}=statSync(codex);
+      const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'');
+      const start=range?Number(range[1]):0;
+      const end=range?.[2]?Math.min(Number(range[2]),size-1):size-1;
+      if(start>end)return res.writeHead(416,{'Content-Range':'bytes */'+size}).end();
+      res.setHeader('Content-Type','application/msix');
+      res.setHeader('Content-Disposition','attachment; filename="Codex-26.1215.2850.0-x64.msix"');
+      res.setHeader('Accept-Ranges','bytes');
+      res.setHeader('Content-Length',end-start+1);
+      if(range){
+        res.statusCode=206;
+        res.setHeader('Content-Range','bytes '+start+'-'+end+'/'+size);
+      }
+      if(req.method==='HEAD')return res.end();
+      return await pipeline(createReadStream(codex,{start,end}),res);
+    }
     if(req.method==='GET') {
-      if(path==='/') { res.setHeader('Content-Type','text/html; charset=utf-8'); return res.end('<title>NewPC</title><h1>NewPC</h1><a href=./NewPC.exe>下载 Windows 启动器</a>'); }
+      if(path==='/') { res.setHeader('Content-Type','text/html; charset=utf-8'); return res.end('<title>NewPC</title><h1>NewPC</h1><a href=./NewPC.exe>下载 Windows 启动器</a>'+(existsSync(codex)?'<p><a href=./Codex-26.1215.2850.0-x64.msix>Codex / ChatGPT Desktop (Windows x64 MSIX, 26.1215.2850.0)</a></p>':'')); }
       if(path==='/admin/') return res.writeHead(302,{Location:'../admin'}).end();
-      if(path==='/apps.json') {
+      if(path==='/apps.json'||path==='/apps-v2.json') {
         const body=readFileSync(catalog);
         res.setHeader('ETag',etag(body));
+        if(path==='/apps.json'){
+          const legacy=JSON.parse(body).filter(p=>!p.file?.endsWith('.msix'));
+          if(legacy.length!==JSON.parse(body).length)res.setHeader('ETag',etag(JSON.stringify(legacy)));
+          return res.end(JSON.stringify(legacy));
+        }
         return res.end(body);
       }
       if(path.startsWith('/files/') && validFile.test(path.slice(7))) {
@@ -60,7 +84,7 @@ const server=http.createServer(async(req,res)=>{
       return res.end(readFileSync(resolve(root,'admin',js?'admin.js':'admin.html')));
     }
     check(req.method==='POST' && req.headers['x-newpc']==='1','禁止访问',403);
-    const match=path.match(/^\/admin\/upload\/(exe|msi)$/);
+    const match=path.match(/^\/admin\/upload\/(exe|msi|msix)$/);
     if(match) {
       check(Number(req.headers['content-length'])<=max,'最大 2 GiB',413);
       return res.end(JSON.stringify(await upload(req,match[1])));

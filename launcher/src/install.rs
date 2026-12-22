@@ -15,11 +15,23 @@ use std::{
 pub(crate) fn plan(p: &App) -> &'static str {
     if p.file.is_empty() {
         "WinGet"
+    } else if p.file.ends_with(".msix") {
+        "MSIX"
     } else if p.file.ends_with(".msi") {
         "MSI"
     } else {
         "EXE"
     }
+}
+
+pub(crate) fn powershell(script: &str) -> Result<Command> {
+    let mut cmd = Command::new(
+        PathBuf::from(env::var_os("SystemRoot").ok_or("未找到 Windows")?)
+            .join(r"System32\WindowsPowerShell\v1.0\powershell.exe"),
+    );
+    cmd.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script]);
+    cmd.creation_flags(0x08000000);
+    Ok(cmd)
 }
 
 fn msi(path: &Path) -> Result<Command> {
@@ -48,7 +60,21 @@ pub(crate) fn install(
         (c, "WinGet")
     } else {
         let path = download(p, base, &mut report)?;
-        if p.file.ends_with(".msi") {
+        if p.file.ends_with(".msix") {
+            report("正在安装 MSIX · Windows 默认目录".into());
+            let output = powershell(include_str!("msix.ps1"))?
+                .env("NEWPC_MSIX", &path)
+                .output();
+            let _ = std::fs::remove_file(&path);
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::remove_dir(dir);
+            }
+            let result = output.map_err(err)?;
+            if !result.status.success() {
+                return Err(format!("MSIX 安装失败：{}", String::from_utf8_lossy(&result.stderr).trim()));
+            }
+            return Ok("MSIX 安装完成".into());
+        } else if p.file.ends_with(".msi") {
             let mut c = msi(&path)?;
             if let Some(target) = dest {
                 if let Some(key) = directory_property(&path) {
@@ -115,6 +141,12 @@ pub(crate) fn install(
 mod tests {
     use super::*;
     use installer::Installer;
+    #[test]
+    fn msix_plan() {
+        let mut app = crate::catalog("").unwrap().remove(0);
+        app.file = format!("{}.msix", "a".repeat(64));
+        assert_eq!(plan(&app), "MSIX");
+    }
     #[test]
     fn args() {
         assert!(winget::command("Git.Git")

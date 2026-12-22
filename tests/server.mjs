@@ -48,6 +48,9 @@ try {
   const {file}=await (await post('upload/exe',data)).json();
   assert.equal(file,digest+'.exe');
   items[0].file=file;
+  const msix=await (await post('upload/msix',data)).json();
+  assert.equal(msix.file,digest+'.msix');
+  items.push({id:'OpenAI.ChatGPT',name:'Codex',file:msix.file,selected:true});
   assert.equal((await post('save','[{"name":"X","id":"--bad"}]')).status,400);
   assert.equal((await post('save',JSON.stringify(items))).status,200);
   assert.equal((await post('save','[]')).status,409);
@@ -56,6 +59,9 @@ try {
   assert.equal((await get('NewPC.exe')).status,200);
   assert.equal((await get('NewPCSetup.exe')).status,200);
   assert.equal((await get('release.json')).status,503);
+  assert.equal((await (await get('apps.json')).json()).length,7);
+  assert.equal((await (await get('apps-v2.json')).json()).at(-1).file,msix.file);
+  assert.equal(await (await get('files/'+msix.file)).text(),data);
   console.log('Server tests passed');
 } finally {
   if(child.exitCode===null){child.kill();await once(child,'exit');}

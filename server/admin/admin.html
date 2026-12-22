@@ -71,7 +71,7 @@ progress[hidden]{display:none}
 </table>
 <div id="empty" hidden></div>
 </div>
-<footer><span id="status" role="status">正在读取清单…</span><span>点击单元格编辑 · 支持 EXE、MSI，单个最大 2 GiB</span></footer>
+<footer><span id="status" role="status">正在读取清单…</span><span>点击单元格编辑 · 支持 EXE、MSI、MSIX，单个最大 2 GiB</span></footer>
 </div>
 <template>
 <tr>
@@ -80,7 +80,7 @@ progress[hidden]{display:none}
 <td><input aria-label="官网" data-key="url" placeholder="https://" spellcheck="false"></td>
 <td><input aria-label="默认选中" type="checkbox"></td>
 <td><small></small></td>
-<td><div class="actions"><button class="pick">上传</button><input type="file" accept=".msi,.exe" hidden>
+<td><div class="actions"><button class="pick">上传</button><input type="file" accept=".msi,.exe,.msix" hidden>
 <button class="reset">改用 WinGet</button><button class="remove">移除</button></div>
 <progress hidden></progress><div class="detail" role="status" hidden></div></td>
 </tr></template>
