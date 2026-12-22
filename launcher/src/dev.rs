@@ -229,7 +229,7 @@ fn java_version(release: &str) -> Option<(String, Option<String>)> {
     Some((normalized, build))
 }
 
-fn installed_jdk(bin: &Path) -> Option<(String, Option<String>)> {
+pub(crate) fn installed_jdk(bin: &Path) -> Option<(String, Option<String>)> {
     let compiler = bin.join("javac.exe");
     if !compiler.is_file() {
         return None;
@@ -376,9 +376,12 @@ pub fn detect(p: &mut App, tool: &Tool) {
             java_bin = folder("JAVA_HOME").map(|p| p.join("bin"));
             dirs.extend(java_bin.clone());
             if let Some(programs) = programs {
-                for vendor in ["Microsoft", "Java", "Eclipse Adoptium"] {
+                for vendor in crate::java::VENDORS {
                     dirs.extend(children(&programs.join(vendor)).map(|p| p.join("bin")));
                 }
+            }
+            if let Some(home) = home {
+                dirs.extend(children(&home.join(".jdks")).map(|p| p.join("bin")));
             }
         }
         "dotnet" => {
@@ -395,6 +398,7 @@ pub fn detect(p: &mut App, tool: &Tool) {
     dirs.dedup();
     p.versions.clear();
     p.jdk_packages.clear();
+    p.jdks = Default::default();
     if let Some(m) = &mut p.manager {
         m.inventory(key, &mut p.versions);
     }
@@ -402,6 +406,11 @@ pub fn detect(p: &mut App, tool: &Tool) {
     for dir in &dirs {
         if key == "java" {
             if let Some((v, package)) = installed_jdk(dir) {
+                if dir.join("java.exe").is_file() {
+                    if let Some(home) = dir.parent() {
+                        p.jdks.homes.push((v.clone(), home.to_owned()));
+                    }
+                }
                 if java_bin.as_ref() == Some(dir) {
                     preferred_jdk = Some(v.clone());
                 }
@@ -415,6 +424,9 @@ pub fn detect(p: &mut App, tool: &Tool) {
         }
     }
     versions::sort(&mut p.versions);
+    if key == "java" {
+        p.jdks.refresh();
+    }
     if let Some(v) = preferred_jdk {
         p.versions.sort_by_key(|s| s != &v);
     }

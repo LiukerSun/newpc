@@ -1,5 +1,5 @@
 import http from 'node:http';
-import {mkdtempSync,mkdirSync,copyFileSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,copyFileSync,writeFileSync,readFileSync,rmSync,readdirSync} from 'node:fs';
 import {execFileSync,spawn,spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
@@ -31,12 +31,35 @@ try {
     {id:'Example.NotSelected',...inno,selected:false},
   ].map(p=>({name:p.id,selected:true,...p}));
   let corrupt=false;
+  const exe=readFileSync('NewPC.exe');
+  const version=execFileSync(join(process.cwd(),'NewPC.exe'),['--version'],{windowsHide:true,encoding:'utf8'});
+  assert.match(version,/^NewPC v\d+\.\d+\.\d+/);
+  assert.deepEqual(readFileSync('NewPCSetup.exe'),exe);
+  const release={tag:'v9999.0.0-build.1.1',digest:'sha256:'+createHash('sha256').update(exe).digest('hex')};
   server.on('request',(req,res)=>{
     if(req.url==='/apps-v2.json')res.end(JSON.stringify(apps));
+    else if(req.url==='/release.json')res.end(JSON.stringify(release));
+    else if(req.url==='/NewPC.exe')res.end(corrupt?'corrupt':exe);
     else res.end(corrupt?'different':files.get(req.url));
   });
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
+  const updateCopy=join(dir,'NewPC-update-fixture.exe');
+  copyFileSync(runner,updateCopy);
+  for (const expected of ['corrupt','success']) {
+    corrupt=expected==='corrupt';
+    const child=spawn(updateCopy,['--ignored','--exact','setup::tests::live_update'],{
+      windowsHide:true,cwd:dir,stdio:'inherit',
+      env:{...process.env,FIXTURE_PORT:String(server.address().port),FIXTURE_EXPECT:expected}
+    });
+    assert.equal((await once(child,'exit'))[0],0);
+    assert.deepEqual(readFileSync(updateCopy),corrupt?readFileSync(runner):exe);
+  }
+  for(let n=0;n<100 && readdirSync(dir).some(f=>f.endsWith('.old'));n++) {
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  assert(!readdirSync(dir).some(f=>f.endsWith('.old')||f.endsWith('.tmp')));
+  console.log('Verified release download, corrupt update refusal, live replacement, restart and cleanup.');
   const record=join(dir,'calls.txt');
   // Validate argument recording even when every product is already installed.
   execFileSync(join(dir,'plain.exe'),['/S'],{env:{...process.env,FIXTURE:record}});

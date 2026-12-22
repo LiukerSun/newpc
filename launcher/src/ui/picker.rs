@@ -48,7 +48,7 @@ fn guide(app: &App) -> Option<(&'static str, &'static str)> {
 
 fn choice(app: &App, selected: Option<String>) -> Choice {
     if let Some(v) = &selected {
-        if app.manager.as_ref().is_some_and(|m| m.manages(v)) && app.active() != Some(v) {
+        if app.can_switch(v) && app.active() != Some(v) {
             return Choice::Switch(v.clone());
         }
         if app.installed_version(v).is_some() {
@@ -246,7 +246,7 @@ unsafe fn draw_row(d: &DRAWITEMSTRUCT, s: &Picker) {
     if let Some(v) = v {
         let tag = if s.app.active() == Some(v.as_str()) {
             "当前默认"
-        } else if s.app.manager.as_ref().is_some_and(|m| m.manages(&v)) {
+        } else if s.app.can_switch(&v) {
             "可切换"
         } else if s.app.versions.contains(&v) {
             "已安装"
@@ -297,7 +297,13 @@ unsafe fn paint(h: HWND, s: &Picker) {
         INK,
         false,
     );
-    let local = if let Some(m) = &s.app.manager {
+    let local = if !s.app.jdks.homes.is_empty() {
+        format!(
+            "默认 JDK  {}    ·    本机已装 {} 个版本",
+            s.app.active().unwrap_or("未确认"),
+            s.app.versions.len()
+        )
+    } else if let Some(m) = &s.app.manager {
         format!(
             "{}    ·    默认版本  {}    ·    本机已装 {} 个版本",
             m.name(),
@@ -358,13 +364,15 @@ unsafe fn paint(h: HWND, s: &Picker) {
     );
     let notice = if bad {
         s.error.borrow().clone()
+    } else if switching && s.app.tool.unwrap().key == "java" {
+        "将同步设置 JAVA_HOME 和 Path，重新打开终端后生效。".into()
     } else if switching {
         "将切换管理器的默认版本。项目单独指定的版本仍优先生效。".into()
     } else if failed {
         "在线列表暂不可用，仍可选择本机版本或输入完整版本号。".into()
     } else if s.rows.borrow().is_empty() {
         "请输入受支持的完整版本号，或缩短搜索内容。".into()
-    } else if s.app.manager.is_some() {
+    } else if s.app.manager.is_some() || !s.app.jdks.homes.is_empty() {
         "已标注「可切换」的版本可以直接使用，新版本可加入安装清单。".into()
     } else if s.app.tool.unwrap().key == "python" {
         "独立安装的 Python 可直接使用。切换默认版本需由 pyenv-win 管理。".into()
@@ -559,6 +567,27 @@ mod tests {
         assert_eq!(
             choice(&app, Some("17.0.21.102".into())),
             Choice::Target(Some("17.0.21.102".into()))
+        );
+    }
+    #[test]
+    fn local_jdk_switches_without_a_version_manager_or_online_feed() {
+        let mut app = dev::pick("java").unwrap().remove(0);
+        app.versions = vec!["21.0.13.1".into(), "17.0.21.1".into()];
+        app.jdks.homes = vec![
+            ("17.0.21.1".into(), r"C:\jdk17".into()),
+            ("21.0.13.1".into(), r"C:\jdk21".into()),
+        ];
+        app.jdks.current = Some("17.0.21.1".into());
+        let rows = options(&app, &[], "");
+        assert_eq!(app.local_version(), Some("17.0.21.1"));
+        assert_eq!(choice(&app, rows[0].clone()), Choice::Keep);
+        assert_eq!(
+            choice(&app, rows[1].clone()),
+            Choice::Switch("21.0.13.1".into())
+        );
+        assert_eq!(
+            choice(&app, Some("11.0.27.1".into())),
+            Choice::Target(Some("11.0.27.1".into()))
         );
     }
     #[test]

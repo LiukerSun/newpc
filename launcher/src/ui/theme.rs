@@ -197,7 +197,7 @@ pub unsafe fn paint(hwnd: HWND) {
     label(
         dc,
         rect(23, foot + 42, side - 26, 30),
-        concat!("v", env!("CARGO_PKG_VERSION"), "    /    x64"),
+        &update::badge(),
         13,
         false,
         MUTED,
@@ -657,8 +657,10 @@ pub unsafe fn draw(d: &DRAWITEMSTRUCT) {
     let n = GetWindowTextW(d.hwndItem, buf.as_mut_ptr(), buf.len() as i32);
     let title = String::from_utf16_lossy(&buf[..n as usize]);
     let primary = id == 4;
-    let nav = matches!(id, NAV_DEV | NAV_APPS);
-    let selected = nav && (id == NAV_DEV) == (Tab::current(GetParent(d.hwndItem)) == Tab::Dev);
+    let utility = matches!(id, SETUP | UPDATE);
+    let nav = utility || matches!(id, NAV_DEV | NAV_APPS);
+    let selected =
+        !utility && nav && (id == NAV_DEV) == (Tab::current(GetParent(d.hwndItem)) == Tab::Dev);
     let pressed = d.itemState & ODS_SELECTED != 0;
     let off = d.itemState & ODS_DISABLED != 0;
     let focus = d.itemState & ODS_FOCUS != 0;
@@ -703,7 +705,7 @@ pub unsafe fn draw(d: &DRAWITEMSTRUCT) {
         0x8c9bb1
     } else if primary {
         0x09251e
-    } else if selected || hover {
+    } else if selected || hover || (id == UPDATE && title == "更新可用") {
         GREEN
     } else if nav || id == 3 {
         MUTED
@@ -733,10 +735,12 @@ pub unsafe fn draw(d: &DRAWITEMSTRUCT) {
         label(
             dc,
             rect(10, 0, 32, r.bottom),
-            if id == NAV_DEV {
-                "\u{e943}"
-            } else {
-                "\u{e71d}"
+            match id {
+                NAV_DEV => "\u{e943}",
+                NAV_APPS => "\u{e71d}",
+                UPDATE => "\u{e895}",
+                _ if title == "卸载程序" => "\u{e74d}",
+                _ => "\u{e896}",
             },
             18,
             false,
@@ -745,9 +749,14 @@ pub unsafe fn draw(d: &DRAWITEMSTRUCT) {
         );
         label(
             dc,
-            rect(48, 0, r.right - 50, r.bottom),
+            rect(
+                if utility { 42 } else { 48 },
+                0,
+                r.right - if utility { 44 } else { 50 },
+                r.bottom,
+            ),
             &title,
-            16,
+            if utility { 14 } else { 16 },
             selected,
             fg,
             false,

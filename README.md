@@ -11,6 +11,12 @@
 3. 核对底部已选项目，点击「一键安装」，确认来源和目标后开始。两个页面独立勾选，每次只安装当前页的选项。Windows 可能要求管理员权限。
 4. 完成后自动复检。点击「详情」可复制诊断信息，失败且未检测到的项目可单独重试。新装开发环境后请重新打开终端。
 
+## 安装和更新 NewPC
+
+从 3.11.0 起，`NewPC.exe` 可以直接便携运行。要安装到本机，点击侧栏的「安装到本机」并确认，或运行 `NewPCSetup.exe` 打开安装确认窗口。两份文件内容相同。程序会复制到 `%LOCALAPPDATA%\Programs\NewPC`，为当前用户创建开始菜单快捷方式，并在 Windows「已安装的应用」中登记版本和卸载入口。卸载 NewPC 会保留已安装的开发环境、软件和个人设置。
+
+左下角显示版本号，正式版还显示构建号。启动时会在后台检查更新，也可以点击「检查更新」。确认「更新并重启」后，程序会从官网下载新版，核对 SHA256 和 Windows x64 文件格式，再替换当前运行的副本。若无法启动新程序，会尝试还原旧文件。使用便携版时，请确保所在目录可写。
+
 ## 开发环境
 
 打开「开发环境」后，卡片右上角显示安装状态，左下角显示本机版本。检测到版本管理器的默认设置时，优先显示该版本。否则显示本机检测到的最高版本。项目配置、虚拟环境和 PATH 可能影响终端实际使用的版本。
@@ -20,7 +26,11 @@
 3. 要安装其他版本，可从列表选择或输入完整版本号，点击「选为安装版本」。待安装版本显示在卡片中间，左下角保留本机版本。可为多个环境分别选择版本，最后点击「一键安装」核对版本和来源。
 4. 清空搜索框，选中「默认安装方案」可取消版本指定。切换页面或重新检测会保留安装目标。关闭程序后待安装清单会清空，已确认的管理器切换会保留。
 
-支持 [NVM for Windows](https://github.com/coreybutler/nvm-windows) 1.x 和 2.x、[pyenv-win](https://github.com/pyenv-win/pyenv-win) 和 [rustup](https://rustup.rs/)。只有管理器目录内已安装的完整环境才可切换。独立安装的版本可以查看，NewPC 不会自动迁移。未检测到管理器时，打开版本菜单可查看对应的安装指南。
+Node.js、Python 和 Rust 分别支持 [NVM for Windows](https://github.com/coreybutler/nvm-windows) 1.x 和 2.x、[pyenv-win](https://github.com/pyenv-win/pyenv-win) 和 [rustup](https://rustup.rs/)。这三种环境只有管理器目录内已安装的完整版本才可切换。未检测到管理器时，打开版本菜单可查看对应的安装指南。
+
+Java 无需安装版本管理器。点击 Java 卡片左下角的版本号，选择已安装的 JDK 17 或 21 等版本，点击「切换版本」。确认目录和影响范围后，NewPC 会同步设置 `JAVA_HOME` 和 `Path`，并复检两者是否一致。重新打开终端或 IDE 后，用 `java --version` 和 `javac --version` 验证。
+
+如果系统 `Path` 中已有 Java，切换会影响所有用户，可能需要管理员授权。此时仅支持位于 `Program Files` 下 Microsoft、Java、Eclipse Adoptium、Amazon Corretto、Zulu 或 BellSoft 目录中的完整 JDK。其他情况下只更新当前用户的环境变量。
 
 未指定版本时使用下表的默认方案，跳过已经满足条件的环境。指定版本后，只有检测到该版本才会跳过。安装器可能替换当前版本或拒绝降级，NewPC 不会自动卸载旧版或改装其他版本。
 
@@ -60,6 +70,12 @@ Java 卡片优先显示 `JAVA_HOME` 指向的 JDK 版本。以 Microsoft OpenJDK
 用 `名称@完整版本号` 指定版本，每个环境一次只能选择一个版本，可以和未指定版本的环境混用。`--check` 只检查本机和安装计划，不联网核验指定版本是否可下载。`--silent` 对指定版本执行安装后会复查，未找到目标版本时返回 `1`。
 
 ```powershell
+# 显示 NewPC 版本号
+.\NewPC.exe --version | Out-String
+
+# 切换至本机已安装的 JDK，也可用完整版本号。系统级切换可能弹出管理员授权。
+Start-Process .\NewPC.exe -ArgumentList '--switch-java 17' -Wait
+
 # 检查开发环境。确认后可将 --check 换成 --silent，直接安装缺失项
 Start-Process .\NewPC.exe -ArgumentList '--check --dev go,rust' -Wait
 Get-Content "$env:TEMP\NewPC-install.log" -Encoding UTF8
@@ -140,7 +156,7 @@ Windows x64 需要 Rust stable、Node.js 18+ 和可用的 Rust 链接器。可�
 ```powershell
 # 在仓库根目录运行
 .\check-env.cmd         # 检查本地开发环境
-.\build.cmd             # 生成 NewPC.exe
+.\build.cmd             # 生成 NewPC.exe 和 NewPCSetup.exe
 .\test.cmd              # 构建并运行全部测试
 node deploy/package.mjs # 生成 Debian 部署包，需要 tar
 ```

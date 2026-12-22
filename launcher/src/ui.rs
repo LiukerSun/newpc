@@ -63,11 +63,12 @@ impl Row {
             if !app.versions.is_empty() && app.installed_version(v).is_none() {
                 return format!("待安装  {v}  ·  {}", plan(app));
             }
-            if app.active() != Some(v.as_str())
-                && app.manager.as_ref().is_some_and(|m| m.manages(v))
-            {
+            if app.active() != Some(v.as_str()) && app.can_switch(v) {
                 return format!("可切换至  {v}");
             }
+        }
+        if tool.key == "java" && app.versions.len() > 1 {
+            return format!("JDK  ·  已安装 {} 个版本", app.versions.len());
         }
         if let Some(m) = &app.manager {
             let n = app.versions.len();
@@ -201,7 +202,8 @@ impl Page {
 }
 
 enum Event {
-    Update(String),
+    Checked(bool, Result<Option<update::Release>>),
+    Maintenance(Result<()>),
     Loaded(Tab, Result<Vec<App>>),
     Progress(usize, usize, String),
     Done(Vec<App>, Vec<(usize, Result<String>)>),
@@ -218,7 +220,9 @@ const NAV_APPS: usize = 14;
 const TOGGLE: usize = 15;
 const ROW_ACTION: usize = 16;
 const CHOOSE: usize = 18;
-const BUTTONS: [usize; 8] = [NAV_DEV, NAV_APPS, 1, 2, 3, 4, 5, 6];
+const SETUP: usize = 19;
+const UPDATE: usize = 20;
+const BUTTONS: [usize; 10] = [NAV_DEV, NAV_APPS, SETUP, UPDATE, 1, 2, 3, 4, 5, 6];
 // A native toggle, version picker and install/details action for each preset.
 const CARD_PARTS: [usize; 3] = [TOGGLE, CHOOSE, ROW_ACTION];
 const CARDS: std::ops::Range<usize> = 30..30 + CARD_PARTS.len() * dev::TOOLS.len();
@@ -250,6 +254,8 @@ fn placement(id: usize, width: i32, height: i32, tab: Tab) -> [i32; 4] {
     match id {
         NAV_DEV => [14, 118, rail(width) - 28, 46],
         NAV_APPS => [14, 172, rail(width) - 28, 46],
+        SETUP => [12, foot - 102, rail(width) - 24, 42],
+        UPDATE => [12, foot - 56, rail(width) - 24, 42],
         1 => [right - 116, 30, 116, 40],
         2 => [right - 242, 30, 116, 40],
         3 => [right - 254, foot + 22, 76, 44],
@@ -289,9 +295,11 @@ unsafe fn resize(hwnd: HWND) {
     GetClientRect(hwnd, &mut r);
     let tab = Tab::current(hwnd);
     let cards = grid(tab, r.right, r.bottom);
-    for id in [NAV_DEV, NAV_APPS, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 17]
-        .into_iter()
-        .chain(CARDS)
+    for id in [
+        NAV_DEV, NAV_APPS, SETUP, UPDATE, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 17,
+    ]
+    .into_iter()
+    .chain(CARDS)
     {
         let [x, y, w, h] = placement(id, r.right, r.bottom, tab);
         let control = GetDlgItem(hwnd, id as i32);
@@ -334,7 +342,6 @@ unsafe fn resize(hwnd: HWND) {
 }
 
 const ACTION: u32 = WM_APP + 3;
-
 unsafe extern "system" fn window(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match msg {
         WM_GETMINMAXINFO => {
@@ -652,7 +659,7 @@ unsafe fn refresh(hwnd: HWND, tab: Tab, page: &Page) {
     }
     for id in BUTTONS.into_iter().chain([7, 8, 11]) {
         let enabled = match id {
-            NAV_DEV | NAV_APPS => true,
+            NAV_DEV | NAV_APPS | SETUP | UPDATE => true,
             11 => true,
             _ if page.loading => false,
             2 => items.iter().any(|r| r.missing() && !r.marked),
@@ -777,14 +784,33 @@ fn confirmation(jobs: &[(usize, App)], layout: &location::Layout) -> String {
 }
 
 unsafe fn start_switch(hwnd: HWND, index: usize, p: &App, v: String, tx: Sender<Event>) -> bool {
-    let Some(m) = &p.manager else {
-        return false;
+    let body = if p.tool.is_some_and(|t| t.key == "java") {
+        match p.jdks.prompt(&v) {
+            Ok(body) => body,
+            Err(msg) => {
+                dialog::show(
+                    hwnd,
+                    dialog::Dialog {
+                        title: "无法切换 JDK",
+                        text: &msg,
+                        action: None,
+                        error: true,
+                    },
+                );
+                return false;
+            }
+        }
+    } else {
+        let Some(m) = &p.manager else {
+            return false;
+        };
+        let current = p.active().unwrap_or("未确认");
+        let mut body=format!("{}    {current}   →   {v}\n\n将通过 {} 更改默认版本，其他终端也可能受影响。项目单独指定的版本仍优先生效。",p.name,m.name());
+        if m.name() == "pyenv-win" {
+            body.push_str("\n将更新 pyenv-win 的全局版本并刷新命令入口。");
+        }
+        body
     };
-    let current = p.active().unwrap_or("未确认");
-    let mut body=format!("{}    {current}   →   {v}\n\n将通过 {} 更改默认版本，其他终端也可能受影响。项目单独指定的版本仍优先生效。",p.name,m.name());
-    if m.name() == "pyenv-win" {
-        body.push_str("\n将更新 pyenv-win 的全局版本并刷新命令入口。");
-    }
     if !dialog::show(
         hwnd,
         dialog::Dialog {
@@ -804,7 +830,11 @@ unsafe fn start_switch(hwnd: HWND, index: usize, p: &App, v: String, tx: Sender<
     set(GetDlgItem(hwnd, 10), "完成后将自动复检默认版本。");
     let mut app = p.clone();
     thread::spawn(move || {
-        let result = managers::switch(&mut app, &v);
+        let result = if app.tool.is_some_and(|t| t.key == "java") {
+            java::switch(&mut app, &v)
+        } else {
+            managers::switch(&mut app, &v)
+        };
         let _ = tx.send(Event::Switched(index, app, result));
     });
     true
@@ -890,7 +920,30 @@ unsafe fn start_install(
     Ok(total)
 }
 
-pub fn run() {
+fn check_for_update(tx: Sender<Event>, manual: bool) {
+    thread::spawn(move || {
+        let _ = tx.send(Event::Checked(manual, update::check()));
+    });
+}
+
+unsafe fn maintenance(
+    hwnd: HWND,
+    tx: Sender<Event>,
+    text: &str,
+    action: impl FnOnce() -> Result<()> + Send + 'static,
+) {
+    for id in BUTTONS.into_iter().chain(CARDS).chain([7, 8, 11]) {
+        EnableWindow(GetDlgItem(hwnd, id as i32), 0);
+    }
+    set(GetDlgItem(hwnd, 17), text);
+    set(GetDlgItem(hwnd, 10), "请稍候，完成后将自动关闭当前窗口。");
+    set(GetDlgItem(hwnd, 4), "处理中…");
+    thread::spawn(move || {
+        let _ = tx.send(Event::Maintenance(action()));
+    });
+}
+
+pub fn run(request: Option<bool>) {
     unsafe {
         InitCommonControls();
         let instance = GetModuleHandleW(null_mut());
@@ -939,6 +992,16 @@ pub fn run() {
         let button = |id, text: &str| control(hwnd, "BUTTON", text, id, BS_OWNERDRAW as u32, font);
         button(NAV_DEV, "开发环境");
         button(NAV_APPS, "常用软件");
+        let installed = setup::installed();
+        button(
+            SETUP,
+            if installed {
+                "卸载程序"
+            } else {
+                "安装到本机"
+            },
+        );
+        let update_button = button(UPDATE, "检查更新");
         let label = |id, f| {
             control(
                 hwnd,
@@ -1026,27 +1089,123 @@ pub fn run() {
         populate(hwnd, tab, &pages[tab as usize]);
         ShowWindow(hwnd, SW_SHOW);
         SetTimer(hwnd, 1, 100, None);
-        let updates = tx.clone();
-        thread::spawn(move || {
-            if let Some(tag) = crate::update::available() {
-                let _ = updates.send(Event::Update(tag));
+        if installed {
+            if let Err(e) = setup::sync_version() {
+                dialog::show(
+                    hwnd,
+                    dialog::Dialog {
+                        title: "安装信息未同步",
+                        text: &e,
+                        action: None,
+                        error: true,
+                    },
+                );
             }
-        });
+        }
+        let mut manual_check = false;
+        if request == Some(installed) {
+            PostMessageW(hwnd, ACTION, SETUP, 0);
+        } else {
+            check_for_update(tx.clone(), false);
+        }
         let mut msg: MSG = zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
             if msg.message == WM_TIMER && msg.hwnd == hwnd {
                 while let Ok(evt) = rx.try_recv() {
                     match evt {
-                        Event::Update(tag) => {
-                            if total==0 && MessageBoxW(hwnd,wide(&format!("发现新版本 {tag}，是否用浏览器下载？\n下载后请手动运行新版。")).as_ptr(),
-                                wide("NewPC 更新").as_ptr(),MB_YESNO|MB_ICONQUESTION)==IDYES {
-                                open(hwnd,&format!("{SERVER}/NewPC.exe"));
+                        Event::Checked(manual, result) => {
+                            if manual {
+                                manual_check = false;
+                            }
+                            if manual_check {
+                                continue;
+                            }
+                            let available = matches!(result, Ok(Some(_)));
+                            set(
+                                update_button,
+                                if available {
+                                    "更新可用"
+                                } else {
+                                    "检查更新"
+                                },
+                            );
+                            InvalidateRect(update_button, null_mut(), 0);
+                            if !manual || total > 0 {
+                                continue;
+                            }
+                            match result {
+                                Ok(Some(release)) => {
+                                    let text=format!("当前版本    {}\n最新版本    {}\n\n下载后将校验 SHA256，替换当前{}并重新启动。已安装的开发环境不会受到影响。",update::current(),release.tag,if installed {"安装版"} else {"便携文件"});
+                                    if dialog::show(
+                                        hwnd,
+                                        dialog::Dialog {
+                                            title: "发现 NewPC 新版本",
+                                            text: &text,
+                                            action: Some("更新并重启"),
+                                            error: false,
+                                        },
+                                    ) {
+                                        total = 1;
+                                        maintenance(
+                                            hwnd,
+                                            tx.clone(),
+                                            "正在下载并校验 NewPC…",
+                                            move || update::install(release),
+                                        );
+                                    }
+                                }
+                                Ok(None) => {
+                                    dialog::show(
+                                        hwnd,
+                                        dialog::Dialog {
+                                            title: "已是最新版本",
+                                            text: &format!(
+                                                "NewPC  {}    ·    Windows x64\n\n没有可用的更新。",
+                                                update::current()
+                                            ),
+                                            action: None,
+                                            error: false,
+                                        },
+                                    );
+                                }
+                                Err(e) => {
+                                    dialog::show(
+                                        hwnd,
+                                        dialog::Dialog {
+                                            title: "检查更新失败",
+                                            text: &format!(
+                                                "当前版本  {}\n\n{e}\n请检查网络后重试。",
+                                                update::current()
+                                            ),
+                                            action: None,
+                                            error: true,
+                                        },
+                                    );
+                                }
+                            }
+                        }
+                        Event::Maintenance(result) => {
+                            total = 0;
+                            if let Err(e) = result {
+                                populate(hwnd, tab, &pages[tab as usize]);
+                                dialog::show(
+                                    hwnd,
+                                    dialog::Dialog {
+                                        title: "NewPC 操作未完成",
+                                        text: &e,
+                                        action: None,
+                                        error: true,
+                                    },
+                                );
+                            } else {
+                                DestroyWindow(hwnd);
+                                break;
                             }
                         }
                         Event::Loaded(which, result) => {
                             let page = &mut pages[which as usize];
                             page.loaded(result);
-                            if which == tab {
+                            if which == tab && total == 0 {
                                 populate(hwnd, tab, page);
                             }
                         }
@@ -1151,6 +1310,49 @@ pub fn run() {
                 }
                 if id == 99 {
                     DestroyWindow(hwnd);
+                    continue;
+                }
+                if id == UPDATE {
+                    if !manual_check {
+                        manual_check = true;
+                        set(update_button, "检查中…");
+                        check_for_update(tx.clone(), true);
+                    }
+                    continue;
+                }
+                if id == SETUP {
+                    match setup::prompt(installed) {
+                        Err(e) => {
+                            dialog::show(
+                                hwnd,
+                                dialog::Dialog {
+                                    title: "无法读取安装信息",
+                                    text: &e,
+                                    action: None,
+                                    error: true,
+                                },
+                            );
+                        }
+                        Ok(text) => {
+                            let (title, action, busy) = if installed {
+                                ("卸载 NewPC", "确认卸载", "正在卸载 NewPC…")
+                            } else {
+                                ("安装 NewPC", "安装并打开", "正在安装 NewPC…")
+                            };
+                            if dialog::show(
+                                hwnd,
+                                dialog::Dialog {
+                                    title,
+                                    text: &text,
+                                    action: Some(action),
+                                    error: false,
+                                },
+                            ) {
+                                total = 1;
+                                maintenance(hwnd, tx.clone(), busy, move || setup::run(installed));
+                            }
+                        }
+                    }
                     continue;
                 }
                 if id == NAV_DEV || id == NAV_APPS {
@@ -1446,10 +1648,13 @@ mod tests {
         for (width, height) in [(MIN_WIDTH, MIN_HEIGHT), (WIDTH, 742), (1920, 1040)] {
             for tab in [Tab::Dev, Tab::Apps] {
                 let rect = |id| placement(id, width, height, tab);
-                for id in [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 17] {
+                for id in BUTTONS.into_iter().chain([7, 8, 10, 11, 12, 17]) {
                     let [x, y, w, h] = rect(id);
                     assert!(w > 0 && h > 0 && x + w <= width && y + h <= height);
                 }
+                assert!(rect(NAV_APPS)[1] + rect(NAV_APPS)[3] < rect(SETUP)[1]);
+                assert!(rect(SETUP)[1] + rect(SETUP)[3] < rect(UPDATE)[1]);
+                assert!(rect(UPDATE)[1] + rect(UPDATE)[3] < height - FOOT);
                 for (a, b) in [(8, 5), (5, 6), (12, 2), (2, 1), (10, 3), (3, 4)] {
                     assert!(rect(a)[0] + rect(a)[2] < rect(b)[0]);
                 }

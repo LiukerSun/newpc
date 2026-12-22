@@ -15,6 +15,8 @@ pub(crate) struct App {
     #[serde(skip)]
     pub(crate) jdk_packages: Vec<(String, String)>,
     #[serde(skip)]
+    pub(crate) jdks: crate::java::Jdks,
+    #[serde(skip)]
     pub(crate) manager: Option<crate::managers::Manager>,
     #[serde(skip)]
     pub(crate) missing_hint: Option<String>,
@@ -45,7 +47,13 @@ impl App {
             })
     }
     pub(crate) fn active(&self) -> Option<&str> {
-        self.manager.as_ref()?.current.as_deref()
+        self.jdks
+            .current
+            .as_deref()
+            .or_else(|| self.manager.as_ref()?.current.as_deref())
+    }
+    pub(crate) fn can_switch(&self, v: &str) -> bool {
+        self.jdks.home(v).is_some() || self.manager.as_ref().is_some_and(|m| m.manages(v))
     }
     pub(crate) fn local_version(&self) -> Option<&str> {
         self.active()

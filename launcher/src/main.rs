@@ -6,10 +6,12 @@ mod download;
 mod http;
 mod install;
 mod installer;
+mod java;
 mod location;
 mod managers;
 mod msi;
 mod official;
+mod setup;
 mod ui;
 mod update;
 mod versions;
@@ -101,7 +103,42 @@ fn unattended(
 fn main() {
     let mut args = env::args().skip(1);
     match args.next().as_deref() {
-        None => ui::run(),
+        None => {
+            let installer = env::current_exe().is_ok_and(|p| {
+                p.file_name()
+                    .is_some_and(|n| n.eq_ignore_ascii_case("NewPCSetup.exe"))
+            });
+            ui::run(installer.then_some(false))
+        }
+        Some("--version" | "-V") if args.next().is_none() => {
+            let _ = writeln!(
+                std::io::stdout(),
+                "NewPC {} · Windows x64",
+                update::current()
+            );
+        }
+        Some("--install") if args.next().is_none() => ui::run(Some(false)),
+        Some("--uninstall") if args.next().is_none() && setup::installed() => ui::run(Some(true)),
+        Some("--switch-java") => {
+            let Some(v) = args.next().filter(|_| args.next().is_none()) else {
+                std::process::exit(2)
+            };
+            match java::select(&v) {
+                Ok(msg) => {
+                    let _ = writeln!(std::io::stdout(), "{msg}");
+                }
+                Err(msg) => {
+                    let _ = writeln!(std::io::stderr(), "{msg}");
+                    std::process::exit(1)
+                }
+            }
+        }
+        Some("--set-java-machine") => {
+            let target = args.next().unwrap_or_default();
+            if args.next().is_some() || java::elevated(&target).is_err() {
+                std::process::exit(1)
+            }
+        }
         Some(flag @ ("--silent" | "--check")) => {
             let mut root = String::new();
             let mut allow = false;
